@@ -103,7 +103,7 @@ Use this when the main model is text-only (for example `combo/ds-flash-auto`) an
 
 - Run the title rules first. Use body text and extracted fields to add or upgrade evidence.
 - Send every verified target article to `ai-review-v2`. A/B/C/D controls rule priority, not AI admission.
-- Create an activity brief only after AI confirms a current or future participatory activity. Keep AI failures, uncertainty, and rule conflicts visible for manual review.
+- Create an activity brief only after AI confirms a current or future participatory activity. A high-confidence AI negative overrides soft rule candidates and is archived without a manual-review alert. A medium-confidence AI negative requires manual review only when the frozen rule snapshot contains a normalized current/future registration, activity, or deadline time. Keep AI failures, uncertainty, and those hard-evidence conflicts visible for manual review; retain all rule/AI snapshots for audit.
 - Treat `活动时间`, `活动地点`, `活动信息`, participation labels, and direct second-class certification text as body evidence.
 - A QR image is evidence only after deterministic standard-QR decoding and matching participation context. Image position is never a classification signal.
 - Scan normal article images without a semantic position cutoff. The 60-image and 40 MB limits only protect resources.
