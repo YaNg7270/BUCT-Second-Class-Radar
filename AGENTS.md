@@ -149,39 +149,77 @@ Python uses `unittest`; name files `test_*.py` and methods `test_<behavior>`. An
 
 The current production Python suite has 162 tests, with three external-service tests skipped by default. Run the full suite after any parser, media, rule, AI, database, or mobile-API change.
 
-## Production Deployment
+## New Task Startup
 
-1. Run the full offline test suite and `scripts/preflight.py` locally.
-2. Run `radar-backup.service`. Verify that the newest SQLite backup exists and is not empty.
-3. Upload changed source files to `/tmp`. Compare local and remote SHA-256 values.
-4. Run remote `py_compile` before replacing production files.
-5. Save old code under `/opt/buct-radar/.deploy-backups/<timestamp>`.
-6. Stop `radar-ai`, `radar-web`, and `radar-collector`. Replace only the changed files.
-7. Start `radar-collector`, `radar-ai`, and `radar-web`. Start Web explicitly because stopping Collector can stop Web.
-8. Verify systemd status, preflight, `http://127.0.0.1:8765/healthz`, and the public `:9090/healthz` route.
-9. Check recent journals. Wait for one complete FeedWe cycle before declaring success.
+1. Read this `AGENTS.md` before any task action.
+2. Run `git status -sb`.
+3. If the worktree is dirty, inspect and report the changes. Do not discard them.
+4. Verify that `origin` is `YaNg7270/BUCT-Second-Class-Radar`.
+5. Run `git fetch origin`.
+6. Switch to `main` and run `git pull --ff-only`.
+7. Create `agent/<description>` for a non-trivial change.
 
-Do not run `initialize-server-env.sh` during a normal update. It rotates secrets and can clear external-service settings.
+Do not run concurrent tasks in the same checkout. Use a separate Git worktree for parallel work.
 
 ## Git Workflow
 
-1. Run `git status -sb` before work.
-2. Run `git pull --ff-only` when the current branch tracks a remote branch.
-3. Create `agent/<description>` for a non-trivial change.
-4. Run `git diff` before staging files.
-5. Add explicit file paths. Do not use `git add .` by default.
-6. Run `git diff --cached` before each commit.
-7. Run the relevant tests before each code commit.
-8. Use `feat:`, `fix:`, `test:`, `docs:`, or `chore:` commit prefixes.
-9. Push the branch and create a draft pull request.
-10. Use `git revert` for a pushed mistake.
-11. Do not use `git reset --hard` or force-push without explicit approval.
+`origin/main` is the source of truth. Keep `main` deployable.
 
-`git push` does not deploy the server. Use the production deployment procedure after merge. After a successful deployment, create a production tag and record the commit SHA.
+1. Make only the requested changes on the task branch.
+2. Run the relevant tests and checks.
+3. Run `git diff` and inspect every changed file.
+4. Add explicit file paths. Do not use `git add .` by default.
+5. Run `git diff --cached` and `git diff --cached --check`.
+6. Scan staged text for keys, tokens, passwords, and private data.
+7. Use `feat:`, `fix:`, `test:`, `docs:`, or `chore:` commit prefixes.
+8. Push the task branch to `origin`.
+9. Create a draft pull request against `main`.
+10. Describe the scope, tests, migration impact, and deployment impact.
+
+Do not merge a pull request without user approval. After merge, switch to `main` and run `git pull --ff-only`.
+
+Use `git revert` for a pushed mistake. Do not use `git reset --hard` or force-push without explicit approval.
+
+`git push` does not deploy the server. A code-change request does not authorize a production deployment.
+
+## Production Deployment
+
+Deploy only when the user explicitly requests a server update. Deploy a commit from `origin/main` unless the user approves another commit.
+
+The production server does not need Git. Do not store a personal GitHub token on the server.
+
+1. Confirm that local `main` is clean and matches `origin/main`.
+2. Record the approved commit with `git rev-parse HEAD`.
+3. Run all relevant tests and `scripts/preflight.py` locally.
+4. Build the production files from the approved Git commit.
+5. Run `radar-backup.service` on the server.
+6. Verify that the newest SQLite backup exists and is not empty.
+7. Upload the release files to a temporary server path.
+8. Compare local and remote SHA-256 values.
+9. Run remote `py_compile` for changed Python files.
+10. Save old code under `/opt/buct-radar/.deploy-backups/<timestamp>`.
+11. Stop `radar-ai`, `radar-web`, and `radar-collector`.
+12. Replace only files from the approved commit.
+13. Install dependencies only when `requirements.txt` changes.
+14. Apply database migrations only after the backup succeeds.
+15. Test Nginx and Systemd configuration before reloading either service.
+16. Write the full commit SHA to `/opt/buct-radar/REVISION`.
+17. Start `radar-collector`, `radar-ai`, and `radar-web` explicitly.
+18. Verify all service states and both health routes.
+19. Compare deployed runtime file hashes with the approved commit.
+20. Check recent journals and wait for one complete FeedWe cycle.
+
+The internal health route is `http://127.0.0.1:8765/healthz`. The public route is `http://120.48.185.50:9090/healthz`.
+
+After successful verification, create `prod-YYYYMMDD-<description>`. Push the tag and record its commit SHA.
+
+If deployment fails, restore the code backup and restart all services. Restore SQLite only when a migration changed the database.
+
+Do not run `initialize-server-env.sh` during a normal update. It rotates secrets and can clear external-service settings.
 
 ## Commit & Pull Request Guidelines
 
-This directory currently has no Git history. Use concise imperative prefixes such as `feat:`, `fix:`, `test:`, and `docs:`. Pull requests should describe scope, affected data/configuration, verification commands, and UI screenshots when presentation changes. Keep unrelated cleanup separate.
+The private repository is `YaNg7270/BUCT-Second-Class-Radar`. The default branch is `main`. Pull requests must describe scope, data changes, checks, and deployment impact. Add UI screenshots only when presentation changes. Keep unrelated cleanup separate.
 
 ## Security & Data Boundaries
 
