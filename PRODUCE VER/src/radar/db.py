@@ -60,6 +60,7 @@ ALERT_DEVICE_RECEIVED = "DEVICE_RECEIVED"
 ALERT_OPENED = "OPENED"
 ALERT_RETRY_WAIT = "RETRY_WAIT"
 ALERT_FAILED = "FAILED"
+ALERT_CANCELLED = "CANCELLED"
 
 AI_DISABLED = "disabled"
 AI_PENDING = "pending"
@@ -72,6 +73,54 @@ DUP_URL = "URL 重复"
 DUP_EXTERNAL = "同源重复"
 DUP_BODY = "同正文转载"
 DUP_SAME_EVENT = "疑似同一事件"
+
+
+def _has_current_hard_rule_evidence(
+    snapshot: dict[str, Any], *, reference: datetime
+) -> bool:
+    """Return whether frozen deterministic fields prove a current/future activity."""
+    for key in ("registration_start_at", "activity_time_at", "deadline_at"):
+        raw = str(snapshot.get(key, "")).strip()
+        if not raw:
+            continue
+        try:
+            value = datetime.fromisoformat(raw)
+        except ValueError:
+            continue
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        if value >= reference:
+            return True
+    return False
+
+
+def _ai_enforce_outcome(
+    result: dict[str, Any],
+    snapshot: dict[str, Any],
+    *,
+    reference: datetime,
+) -> tuple[str, str, str, bool, str]:
+    """Resolve the final kind/layer/relevance/manual-review outcome."""
+    if result.get("accepted"):
+        return (
+            "活动候选",
+            str(snapshot.get("screening_layer") or "C"),
+            "高",
+            False,
+            "",
+        )
+    if result.get("confident_negative"):
+        rule_kind = str(snapshot.get("article_kind", "普通文章"))
+        hard_conflict = (
+            result.get("confidence") == "medium"
+            and rule_kind in {"活动候选", "待复核"}
+            and _has_current_hard_rule_evidence(snapshot, reference=reference)
+        )
+        if not hard_conflict:
+            kind = "新闻/结果" if result.get("decision") == "result_news" else "普通文章"
+            return kind, "D", "低", False, ""
+        return "待复核", "D", "无法判断", True, "rule_ai_conflict"
+    return "待复核", "D", "无法判断", True, "ai_uncertain"
 
 
 @contextmanager
@@ -1339,6 +1388,10 @@ class Database:
                 "dimensions": json.loads(article["dimensions"] or "[]"),
                 "urgency": article["urgency"],
                 "rule_version": article["rule_version"],
+                "matched_rules": json.loads(article["matched_rules"] or "[]"),
+                "registration_start_at": article["registration_start_at"],
+                "activity_time_at": article["activity_time_at"],
+                "deadline_at": article["deadline_at"],
             }
             try:
                 preserved_snapshot = json.loads(article["rule_snapshot"] or "{}")
@@ -1499,37 +1552,14 @@ class Database:
             article_id = int(review["article_id"])
             accepted = bool(result.get("accepted"))
             if review["mode"] == "enforce":
-                article = connection.execute(
-                    "SELECT screening_layer, summary FROM articles WHERE id = ?",
-                    (article_id,),
-                ).fetchone()
                 try:
                     snapshot = json.loads(review["rule_snapshot"] or "{}")
                 except json.JSONDecodeError:
                     snapshot = {}
-                decision = result.get("decision", "uncertain")
-                rule_kind = snapshot.get("article_kind", "普通文章")
-                review_required = False
-                review_reason = ""
-                if accepted:
-                    kind = "活动候选"
-                    layer = snapshot.get("screening_layer") or article["screening_layer"] or "C"
-                    relevance = "高"
-                elif result.get("confident_negative") and rule_kind in {
-                    "新闻/结果",
-                    "普通文章",
-                }:
-                    kind = "新闻/结果" if decision == "result_news" else "普通文章"
-                    layer, relevance = "D", "低"
-                else:
-                    kind, layer, relevance = "待复核", "D", "无法判断"
-                    review_required = True
-                    review_reason = (
-                        "rule_ai_conflict"
-                        if result.get("confident_negative")
-                        and rule_kind in {"活动候选", "待复核"}
-                        else "ai_uncertain"
-                    )
+                reference = datetime.fromisoformat(timestamp)
+                kind, layer, relevance, review_required, review_reason = (
+                    _ai_enforce_outcome(result, snapshot, reference=reference)
+                )
                 summary = str(result.get("summary", "")).strip()
                 connection.execute(
                     """
@@ -1571,6 +1601,97 @@ class Database:
             review_reason if review["mode"] == "enforce" else "",
             str(review["mode"]),
         )
+
+    def reconcile_confident_negative_conflicts(
+        self, *, apply: bool = False
+    ) -> list[dict[str, Any]]:
+        """Reapply the current enforce policy to stored successful conflicts."""
+        timestamp = now_iso_utc()
+        reference = datetime.fromisoformat(timestamp)
+        with closing(self.connect()) as connection:
+            if apply:
+                connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                """
+                SELECT a.id AS article_id, a.title, a.article_kind, a.revision,
+                       r.result_json, r.rule_snapshot
+                FROM articles a JOIN ai_reviews r ON r.article_id = a.id
+                WHERE a.review_reason = 'rule_ai_conflict'
+                  AND r.mode = 'enforce' AND r.state = ?
+                  AND r.id = (
+                      SELECT MAX(r2.id) FROM ai_reviews r2
+                      WHERE r2.article_id = a.id
+                  )
+                ORDER BY a.id
+                """,
+                (AI_SUCCEEDED,),
+            ).fetchall()
+            candidates: list[dict[str, Any]] = []
+            for row in rows:
+                try:
+                    result = json.loads(row["result_json"] or "{}")
+                    snapshot = json.loads(row["rule_snapshot"] or "{}")
+                except json.JSONDecodeError:
+                    continue
+                kind, layer, relevance, review_required, _review_reason = (
+                    _ai_enforce_outcome(result, snapshot, reference=reference)
+                )
+                if not result.get("confident_negative") or review_required:
+                    continue
+                pending_alerts = connection.execute(
+                    """
+                    SELECT COUNT(*) AS n FROM alerts
+                    WHERE article_id = ? AND event_type = 'ai_review_required'
+                      AND status IN (?, ?)
+                    """,
+                    (row["article_id"], ALERT_QUEUED, ALERT_RETRY_WAIT),
+                ).fetchone()
+                item = {
+                    "article_id": int(row["article_id"]),
+                    "title": str(row["title"]),
+                    "from_kind": str(row["article_kind"]),
+                    "to_kind": kind,
+                    "decision": str(result.get("decision", "")),
+                    "confidence": str(result.get("confidence", "")),
+                    "queued_alerts": int(pending_alerts["n"] if pending_alerts else 0),
+                }
+                candidates.append(item)
+                if not apply:
+                    continue
+                connection.execute(
+                    """
+                    UPDATE articles SET ai_state = ?, classification_origin = 'ai',
+                        article_kind = ?, second_class_relevance = ?, screening_layer = ?,
+                        review_required = 0, review_reason = '',
+                        classification_reason = ?, revision = revision + 1,
+                        updated_at = ? WHERE id = ?
+                    """,
+                    (
+                        AI_SUCCEEDED,
+                        kind,
+                        relevance,
+                        layer,
+                        f"AI复核：{result.get('reason', '')}"[:300],
+                        timestamp,
+                        row["article_id"],
+                    ),
+                )
+                connection.execute(
+                    """
+                    UPDATE alerts SET status = ?, next_retry_at = '', last_error = ''
+                    WHERE article_id = ? AND event_type = 'ai_review_required'
+                      AND status IN (?, ?)
+                    """,
+                    (
+                        ALERT_CANCELLED,
+                        row["article_id"],
+                        ALERT_QUEUED,
+                        ALERT_RETRY_WAIT,
+                    ),
+                )
+            if apply:
+                connection.commit()
+        return candidates
 
     def fail_ai_review(self, review_id: int, error_code: str, *, max_attempts: int) -> str:
         timestamp = now_iso_utc()

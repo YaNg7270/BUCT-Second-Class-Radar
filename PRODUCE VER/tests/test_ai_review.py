@@ -84,6 +84,12 @@ def negative_payload(decision="result_news") -> dict:
     return payload
 
 
+def medium_negative_payload(decision="result_news") -> dict:
+    payload = negative_payload(decision)
+    payload["confidence"] = "medium"
+    return payload
+
+
 def uncertain_payload() -> dict:
     payload = accepted_payload()
     payload.update(
@@ -250,11 +256,34 @@ class AIReviewTests(unittest.TestCase):
         self.assertFalse(worker.run_once())
         self.assertEqual(len(self.db.alerts_after_id(0)), 1)
 
-    def test_rule_ai_conflict_requires_visible_manual_review(self):
+    def test_high_confidence_ai_negative_overrides_soft_rule_candidate(self):
         self.assertTrue(self.enqueue("enforce"))
         worker = AIReviewWorker(
             db_path=self.db_path,
             session=FakeSession(provider_response(negative_payload())),
+            settings=self.settings("enforce"),
+        )
+        self.assertTrue(worker.run_once())
+        reviewed = self.db.list_articles(limit=1)[0]
+        self.assertEqual(reviewed["article_kind"], "新闻/结果")
+        self.assertEqual(reviewed["screening_layer"], "D")
+        self.assertFalse(reviewed["review_required"])
+        self.assertEqual(reviewed["review_reason"], "")
+        self.assertEqual(self.db.alerts_after_id(0), [])
+
+    def test_medium_ai_negative_keeps_current_hard_rule_conflict_visible(self):
+        with closing(self.db.connect()) as connection, connection:
+            connection.execute(
+                """
+                UPDATE articles SET deadline_at = '2099-08-12T16:00:00+00:00'
+                WHERE id = ?
+                """,
+                (self.article_id,),
+            )
+        self.assertTrue(self.enqueue("enforce"))
+        worker = AIReviewWorker(
+            db_path=self.db_path,
+            session=FakeSession(provider_response(medium_negative_payload())),
             settings=self.settings("enforce"),
         )
         self.assertTrue(worker.run_once())
@@ -266,6 +295,108 @@ class AIReviewTests(unittest.TestCase):
             [item["event_type"] for item in self.db.alerts_after_id(0)],
             ["ai_review_required"],
         )
+
+    def test_twelve_production_conflicts_are_archived_without_alerts(self):
+        rows = [
+            json.loads(line)
+            for line in (FIXTURES / "ai_rule_conflicts_v1.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        article_ids = []
+        for item in rows:
+            payload = article()
+            payload.update(
+                {
+                    "title": item["title"],
+                    "url": f"https://mp.weixin.qq.com/s/conflict-{item['id']}",
+                    "external_id": f"conflict-{item['id']}",
+                    "content_text": "这是已经结束的活动结果报道。",
+                    "classification": ClassificationResult(
+                        article_kind=item["rule_kind"],
+                        second_class_relevance="高",
+                        screening_layer=item["rule_layer"],
+                        matched_rules=item["matched_rules"],
+                        classification_reason="规则候选",
+                    ),
+                }
+            )
+            self.db.save_article(self.source_id, payload)
+            saved = self.db.article_by_url(payload["url"])
+            article_ids.append(int(saved["id"]))
+            self.assertTrue(
+                self.db.enqueue_ai_review(
+                    int(saved["id"]),
+                    prompt_version=PROMPT_VERSION,
+                    model="deepseek-v4-flash",
+                    mode="enforce",
+                )
+            )
+        worker = AIReviewWorker(
+            db_path=self.db_path,
+            session=FakeSession(provider_response(negative_payload())),
+            settings=self.settings("enforce"),
+        )
+        for _item in rows:
+            self.assertTrue(worker.run_once())
+        for article_id in article_ids:
+            reviewed = self.db.mobile_article(article_id)
+            self.assertEqual(reviewed["article_kind"], "新闻/结果")
+            self.assertEqual(reviewed["screening_layer"], "D")
+            self.assertFalse(reviewed["review_required"])
+        self.assertEqual(self.db.alerts_after_id(0), [])
+
+    def test_reconcile_confident_negative_conflict_is_dry_run_idempotent(self):
+        self.assertTrue(self.enqueue("enforce"))
+        pending = self.db.mobile_article(self.article_id)
+        normalized = validate_review(
+            negative_payload(), pending, max_input_chars=24000
+        )
+        with closing(self.db.connect()) as connection, connection:
+            connection.execute(
+                """
+                UPDATE ai_reviews SET state = 'succeeded', result_json = ?,
+                    completed_at = '2026-08-19T01:00:00+00:00'
+                WHERE article_id = ?
+                """,
+                (json.dumps(normalized, ensure_ascii=False), self.article_id),
+            )
+            connection.execute(
+                """
+                UPDATE articles SET article_kind = '待复核', review_required = 1,
+                    review_reason = 'rule_ai_conflict' WHERE id = ?
+                """,
+                (self.article_id,),
+            )
+        self.db.queue_alert(
+            self.article_id,
+            event_type="ai_review_required",
+            channel="internal",
+            priority="urgent",
+            payload={"review_reason": "rule_ai_conflict"},
+        )
+        before = self.db.mobile_article(self.article_id)
+
+        dry_run = self.db.reconcile_confident_negative_conflicts()
+        self.assertEqual([item["article_id"] for item in dry_run], [self.article_id])
+        self.assertEqual(
+            self.db.mobile_article(self.article_id)["revision"], before["revision"]
+        )
+
+        applied = self.db.reconcile_confident_negative_conflicts(apply=True)
+        self.assertEqual([item["article_id"] for item in applied], [self.article_id])
+        reviewed = self.db.mobile_article(self.article_id)
+        self.assertEqual(reviewed["article_kind"], "新闻/结果")
+        self.assertFalse(reviewed["review_required"])
+        self.assertEqual(reviewed["revision"], before["revision"] + 1)
+        with closing(self.db.connect()) as connection:
+            alert = connection.execute(
+                "SELECT status FROM alerts WHERE article_id = ?",
+                (self.article_id,),
+            ).fetchone()
+        self.assertEqual(alert["status"], "CANCELLED")
+        self.assertEqual(self.db.reconcile_confident_negative_conflicts(apply=True), [])
 
     def test_rule_and_ai_negative_can_be_silently_archived(self):
         with closing(self.db.connect()) as connection, connection:
