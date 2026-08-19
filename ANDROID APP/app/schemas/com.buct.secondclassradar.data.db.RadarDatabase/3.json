@@ -1,0 +1,310 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "e87ef188168f8c4b8b9238e0efb6473b",
+    "entities": [
+      {
+        "tableName": "briefs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `sourceId` INTEGER NOT NULL, `sourceName` TEXT NOT NULL, `title` TEXT NOT NULL, `originalUrl` TEXT NOT NULL, `publishedAt` TEXT NOT NULL, `discoveredAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `briefSummary` TEXT NOT NULL, `contentExcerpt` TEXT NOT NULL, `summaryOrigin` TEXT NOT NULL, `classificationOrigin` TEXT NOT NULL, `aiReviewState` TEXT NOT NULL, `aiConfidence` TEXT NOT NULL, `reviewRequired` INTEGER NOT NULL, `reviewReason` TEXT NOT NULL, `articleKind` TEXT NOT NULL, `screeningLayer` TEXT NOT NULL, `secondClassRelevance` TEXT NOT NULL, `urgency` TEXT NOT NULL, `dimensionsJson` TEXT NOT NULL, `classificationReason` TEXT NOT NULL, `matchedRulesJson` TEXT NOT NULL, `activityTimeRaw` TEXT NOT NULL, `activityTimeNormalized` TEXT, `activityTimeResolution` TEXT NOT NULL, `registrationStartRaw` TEXT NOT NULL, `registrationStartNormalized` TEXT, `registrationStartResolution` TEXT NOT NULL, `deadlineRaw` TEXT NOT NULL, `deadlineNormalized` TEXT, `deadlineResolution` TEXT NOT NULL, `location` TEXT NOT NULL, `signupUrl` TEXT NOT NULL, `signupMediaJson` TEXT NOT NULL, `qrStatus` TEXT NOT NULL, `processingState` TEXT NOT NULL, `sourceVerification` TEXT NOT NULL, `parseErrorCategory` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceName",
+            "columnName": "sourceName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalUrl",
+            "columnName": "originalUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publishedAt",
+            "columnName": "publishedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "discoveredAt",
+            "columnName": "discoveredAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "briefSummary",
+            "columnName": "briefSummary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contentExcerpt",
+            "columnName": "contentExcerpt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summaryOrigin",
+            "columnName": "summaryOrigin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classificationOrigin",
+            "columnName": "classificationOrigin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiReviewState",
+            "columnName": "aiReviewState",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiConfidence",
+            "columnName": "aiConfidence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewRequired",
+            "columnName": "reviewRequired",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewReason",
+            "columnName": "reviewReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "articleKind",
+            "columnName": "articleKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "screeningLayer",
+            "columnName": "screeningLayer",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "secondClassRelevance",
+            "columnName": "secondClassRelevance",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "urgency",
+            "columnName": "urgency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dimensionsJson",
+            "columnName": "dimensionsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classificationReason",
+            "columnName": "classificationReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "matchedRulesJson",
+            "columnName": "matchedRulesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activityTimeRaw",
+            "columnName": "activityTimeRaw",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activityTimeNormalized",
+            "columnName": "activityTimeNormalized",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "activityTimeResolution",
+            "columnName": "activityTimeResolution",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "registrationStartRaw",
+            "columnName": "registrationStartRaw",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "registrationStartNormalized",
+            "columnName": "registrationStartNormalized",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "registrationStartResolution",
+            "columnName": "registrationStartResolution",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deadlineRaw",
+            "columnName": "deadlineRaw",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deadlineNormalized",
+            "columnName": "deadlineNormalized",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deadlineResolution",
+            "columnName": "deadlineResolution",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "location",
+            "columnName": "location",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signupUrl",
+            "columnName": "signupUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signupMediaJson",
+            "columnName": "signupMediaJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qrStatus",
+            "columnName": "qrStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "processingState",
+            "columnName": "processingState",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceVerification",
+            "columnName": "sourceVerification",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parseErrorCategory",
+            "columnName": "parseErrorCategory",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "sync_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "handled_alerts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alertId` INTEGER NOT NULL, `handledAt` TEXT NOT NULL, PRIMARY KEY(`alertId`))",
+        "fields": [
+          {
+            "fieldPath": "alertId",
+            "columnName": "alertId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "handledAt",
+            "columnName": "handledAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alertId"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e87ef188168f8c4b8b9238e0efb6473b')"
+    ]
+  }
+}

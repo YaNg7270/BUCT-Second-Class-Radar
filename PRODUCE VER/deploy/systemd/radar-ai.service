@@ -1,0 +1,28 @@
+[Unit]
+Description=BUCT Second Class Radar DeepSeek Review
+After=network-online.target radar-collector.service
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/buct-radar
+EnvironmentFile=/etc/buct-radar/radar.env
+Environment=PYTHONPATH=/opt/buct-radar/src
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/buct-radar/.venv/bin/python -m radar.ai_review
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/buct-radar /var/log/buct-radar /var/backups/buct-radar
+
+[Install]
+WantedBy=multi-user.target

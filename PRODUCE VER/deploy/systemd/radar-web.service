@@ -1,0 +1,31 @@
+# 雷达 Web 服务（§3.2：worker 只服务页面/API，绝不启动采集线程；§8.3）
+[Unit]
+Description=BUCT Second Class Radar Web
+After=network-online.target radar-collector.service
+Wants=network-online.target
+Requires=radar-collector.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/buct-radar
+EnvironmentFile=/etc/buct-radar/radar.env
+Environment=PYTHONPATH=/opt/buct-radar/src
+Environment=PYTHONUNBUFFERED=1
+# Gunicorn 仅 Unix：Windows 本地开发用 python -m radar.web
+ExecStart=/opt/buct-radar/.venv/bin/python -m gunicorn --workers 2 --bind 127.0.0.1:8765 'radar.web:create_app()'
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/buct-radar /var/log/buct-radar /var/backups/buct-radar
+
+[Install]
+WantedBy=multi-user.target

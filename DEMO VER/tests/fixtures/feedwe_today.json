@@ -1,0 +1,30 @@
+{
+  "date": "2026-08-04",
+  "count": 3,
+  "articles": [
+    {
+      "id": "feedwe-target-1",
+      "title": "学术讲座报名通知",
+      "url": "https://mp.weixin.qq.com/s/feedwe-target-1?scene=1",
+      "coverUrl": "https://example.test/cover.jpg",
+      "publishDate": "2026-08-04 10:00:00",
+      "accountName": "北化生物圈"
+    },
+    {
+      "id": "feedwe-control-1",
+      "title": "对照账号新闻",
+      "url": "https://mp.weixin.qq.com/s/feedwe-control-1",
+      "coverUrl": "",
+      "publishDate": "2026-08-04 10:01:00",
+      "accountName": "央视新闻"
+    },
+    {
+      "id": "feedwe-ignored-1",
+      "title": "未配置账号文章",
+      "url": "https://mp.weixin.qq.com/s/feedwe-ignored-1",
+      "coverUrl": "",
+      "publishDate": "2026-08-04 10:02:00",
+      "accountName": "其他公众号"
+    }
+  ]
+}

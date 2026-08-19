@@ -1,0 +1,34 @@
+{
+  "dataset_name": "北京化工大学第二课堂标题人工部分标注集",
+  "version": "v1-partial-2026-08-05",
+  "status": "partial_positive_unlabeled_review",
+  "source_workbook": "../../../outputs/019fca1d-f21a-7cc2-855c-eaa9b11aa1b4/北京化工大学第二课堂标题人工复核工作表.xlsx",
+  "source_workbook_sha256": "B20BD89DCA1EC049987EDA2C10BFBCEA6D2C7FD5FC3C958EB906D265F9EF7F97",
+  "source_candidate_dataset": "../../../活动标题截图_IMG001-IMG051/北京化工大学第二课堂活动标题_最终数据集.jsonl",
+  "fixture_file": "title_human_labels_v1_partial.jsonl",
+  "sha256": "02FD1F5BDDB16AFEB92EA60C12EFE767956BEC5A07DA5B00BCBE51672837B927",
+  "records": 153,
+  "red_marks": 27,
+  "label_counts": {
+    "人工正例": 24,
+    "待复核": 1,
+    "新闻/结果排除": 2,
+    "未标注": 126
+  },
+  "positive_tiers": {
+    "title_positive": 18,
+    "body_confirmation_recommended": 6
+  },
+  "policy": [
+    "人工标红表示可参加二课的正例意向。",
+    "未标红记录保持未标注，不解释为负例。",
+    "T164和T167因标题明确为讲座回顾，转为新闻/结果边界负例。",
+    "T070因标题截断保持待复核。",
+    "重复组必须作为同一split_group进入同一训练或测试分区，避免数据泄漏。"
+  ],
+  "limitations": [
+    "这是部分人工正例标注，不是完整金标准。",
+    "尚未人工确认126条未标注记录中的负例。",
+    "二课相关性仍以学校或学院最终认定为准。"
+  ]
+}

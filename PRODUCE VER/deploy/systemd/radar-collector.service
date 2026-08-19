@@ -1,0 +1,30 @@
+# 雷达采集进程（唯一实例，§3.2、§8.3）
+[Unit]
+Description=BUCT Second Class Radar Collector
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/buct-radar
+EnvironmentFile=/etc/buct-radar/radar.env
+Environment=PYTHONPATH=/opt/buct-radar/src
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/buct-radar/.venv/bin/python -m radar.collector
+Restart=on-failure
+RestartSec=5
+# 日志进 journal：journalctl -u radar-collector -f
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/buct-radar /var/log/buct-radar /var/backups/buct-radar
+
+[Install]
+WantedBy=multi-user.target

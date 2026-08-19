@@ -1,0 +1,47 @@
+{
+  "poll_interval_minutes": 10,
+  "feedwe": {
+    "enabled": true,
+    "poll_interval_seconds": 15,
+    "history_backfill_size": 50
+  },
+  "host": "127.0.0.1",
+  "port": 8765,
+  "sources": [
+    {
+      "name": "北化生物圈",
+      "aliases": ["北化生物圈"],
+      "provider": "feedwe",
+      "alert": true,
+      "rss_url": "",
+      "enabled": true
+    },
+    {
+      "name": "北化化工",
+      "aliases": ["北化化工"],
+      "expected_wechat_id": "BUCTChemE",
+      "provider": "feedwe",
+      "alert": true,
+      "rss_url": "",
+      "enabled": true
+    },
+    {
+      "name": "学在材院",
+      "aliases": ["学在材院"],
+      "expected_wechat_id": "BUCT_CMSE",
+      "provider": "feedwe",
+      "alert": true,
+      "rss_url": "",
+      "enabled": true
+    },
+    {
+      "name": "央视新闻",
+      "aliases": ["央视新闻"],
+      "expected_wechat_id": "cctvnewscenter",
+      "provider": "feedwe",
+      "alert": false,
+      "rss_url": "",
+      "enabled": true
+    }
+  ]
+}

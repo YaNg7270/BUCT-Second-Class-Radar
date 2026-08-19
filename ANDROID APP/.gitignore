@@ -1,0 +1,14 @@
+/.gradle/
+/.kotlin/
+/.idea/
+/build/
+/app/build/
+/local.properties
+/*.jks
+/*.keystore
+/app/libs/*.aar
+/app/libs/*.jar
+/secrets.properties
+*.iml
+.*.out
+.*.err

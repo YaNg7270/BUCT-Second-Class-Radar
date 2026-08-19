@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>北化生物圈</title>
+    <link>https://example.test/</link>
+    <description>测试订阅</description>
+    <item>
+      <title>学术讲座报名通知</title>
+      <link>https://mp.weixin.qq.com/s/article-one?utm_source=test&amp;scene=1</link>
+      <description><![CDATA[欢迎报名本次学术讲座。]]></description>
+      <pubDate>Mon, 03 Aug 2026 08:00:00 +0800</pubDate>
+      <guid>article-one</guid>
+    </item>
+    <item>
+      <title>学院竞赛喜报</title>
+      <link>https://mp.weixin.qq.com/s/article-two</link>
+      <description><![CDATA[我院学生在竞赛中获奖。]]></description>
+      <pubDate>Sun, 02 Aug 2026 08:00:00 +0800</pubDate>
+      <guid>article-two</guid>
+    </item>
+  </channel>
+</rss>

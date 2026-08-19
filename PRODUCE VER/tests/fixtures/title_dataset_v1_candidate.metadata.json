@@ -1,0 +1,70 @@
+{
+  "dataset_name": "北京化工大学第二课堂活动标题候选标注集",
+  "version": "v1-candidate-2026-08-04",
+  "status": "candidate_annotations_not_human_gold",
+  "source_file": "../../../活动标题截图_IMG001-IMG051/北京化工大学第二课堂活动标题_最终数据集.jsonl",
+  "fixture_file": "title_dataset_v1_candidate.jsonl",
+  "sha256": "A5E7B660C9B834299CC0076D00B598A5430359DBDD2AECCCCB8E2BA96B11B263",
+  "records": 212,
+  "images": 51,
+  "record_id_range": ["T001", "T212"],
+  "article_kind_counts": {
+    "活动候选": 107,
+    "新闻/结果": 62,
+    "普通文章": 34,
+    "待复核": 9
+  },
+  "second_class_relevance_counts": {
+    "高": 103,
+    "中": 17,
+    "低": 88,
+    "无法判断": 4
+  },
+  "dimension_counts": {
+    "德": 46,
+    "智": 90,
+    "体": 24,
+    "美": 37,
+    "劳": 30
+  },
+  "urgency_counts": {
+    "高": 1,
+    "中": 54,
+    "无": 148,
+    "无法判断": 9
+  },
+  "ocr_status_counts": {
+    "清晰": 171,
+    "局部不清": 41,
+    "无法识别": 0
+  },
+  "duplicate_groups": 24,
+  "duplicate_records": 51,
+  "needs_body_review": {
+    "true": 112,
+    "false": 100
+  },
+  "account_name_counts": {
+    "北化生物圈": 54,
+    "北化化工": 87,
+    "未显示": 71
+  },
+  "structural_validation": {
+    "json_lines_valid": true,
+    "required_fields_valid": true,
+    "enum_values_valid": true,
+    "record_ids_contiguous_unique": true,
+    "image_ids_complete": true,
+    "item_indexes_contiguous": true,
+    "referenced_images_exist": true,
+    "signal_terms_present_in_titles": true,
+    "summary_counts_match": true,
+    "duplicate_description_matches": true
+  },
+  "limitations": [
+    "标注由截图标题二次整理生成，尚未逐条完成人工语义复核。",
+    "41条标题局部不清，112条记录被标记为需要正文复核。",
+    "71条记录的截图中未显示公众号名称，不能用于来源认证测试。",
+    "该数据集不能代表学校或学院对第二课堂类别和分数的正式认定。"
+  ]
+}

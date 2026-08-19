@@ -1,0 +1,57 @@
+# Private workspace records and source materials
+/CONVERSATION_AUDIT.md
+/.codex-audit/
+/_本地验证/
+/outputs/
+/活动标题.zip
+/活动标题截图_IMG001-IMG051/
+/二课/
+
+# Local secrets and runtime configuration
+**/.env
+**/.env.*
+!**/.env.example
+**/config.json
+**/local.properties
+**/secrets.properties
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+
+# Runtime data
+**/data/
+**/logs/
+**/backups/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.log
+
+# Python
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.coverage
+**/*.egg-info/
+**/dist/
+
+# Android and IDE output
+**/.gradle/
+**/.kotlin/
+**/.idea/
+**/build/
+**/*.iml
+**/*.apk
+**/*.aab
+**/artifacts/
+**/deliverables/
+/ANDROID APP/verification/
+
+# Operating-system files
+**/.DS_Store
+**/Thumbs.db
+**/desktop.ini

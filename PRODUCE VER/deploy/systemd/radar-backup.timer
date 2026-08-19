@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily BUCT Second Class Radar SQLite Backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Shanghai
+RandomizedDelaySec=5m
+Persistent=true
+Unit=radar-backup.service
+
+[Install]
+WantedBy=timers.target
+

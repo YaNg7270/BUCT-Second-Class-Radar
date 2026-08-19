@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>北化第二课堂雷达（正式版）</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='radar.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <h1>北化第二课堂雷达 <span class="ver">v{{ version }}</span></h1>
+    <div class="topbar-right">
+      <label class="token-label">管理令牌
+        <input id="admin-token" type="password" autocomplete="off" placeholder="RADAR_ADMIN_TOKEN">
+      </label>
+      <button id="refresh-btn" type="button">立即刷新</button>
+      <button id="pair-btn" type="button">生成APP配对码</button>
+    </div>
+  </header>
+
+  <p class="disclaimer">{{ disclaimer }}</p>
+  <p id="pairing-result" class="hint" aria-live="polite"></p>
+
+  <section id="status-cards" class="cards" aria-live="polite">
+    <p class="hint">等待状态…</p>
+  </section>
+
+  <section class="filters">
+    <label>来源
+      <select id="filter-source"><option value="">全部</option></select>
+    </label>
+    <label>类别
+      <select id="filter-kind">
+        <option value="">全部</option>
+        <option value="activity">活动候选（已核验）</option>
+        <option value="review">待复核</option>
+        <option value="news">新闻/结果</option>
+        <option value="normal">普通文章</option>
+        <option value="unverified">未核验</option>
+      </select>
+    </label>
+    <label>五育
+      <select id="filter-dimension">
+        <option value="">全部</option>
+        <option value="德">德</option>
+        <option value="智">智</option>
+        <option value="体">体</option>
+        <option value="美">美</option>
+        <option value="劳">劳</option>
+      </select>
+    </label>
+  </section>
+
+  <section id="articles" class="articles" aria-live="polite">
+    <p class="hint">加载中…</p>
+  </section>
+
+  <footer class="footer">
+    仅监听 127.0.0.1；候选标签不代表学校或学院正式认定；密钥仅从环境变量读取。
+  </footer>
+
+  <script src="{{ url_for('static', filename='radar.js') }}"></script>
+</body>
+</html>

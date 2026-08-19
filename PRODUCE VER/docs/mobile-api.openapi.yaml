@@ -1,0 +1,296 @@
+openapi: 3.1.0
+info:
+  title: 北化二课雷达 Mobile API
+  version: mobile-api-v1
+  description: 非官方候选简报接口。时间原文优先，所有分类均非学校认定。
+servers:
+  - url: https://radar.example.invalid
+security:
+  - deviceBearer: []
+    apiVersionHeader: []
+paths:
+  /api/v1/pair:
+    post:
+      security:
+        - apiVersionHeader: []
+      summary: 使用一次性配对码换取设备令牌
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pairing_code, device_id]
+              properties:
+                pairing_code: {type: string, pattern: '^[0-9]{8}$'}
+                device_id: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: 配对成功；device_token只返回一次
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PairResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/devices/register:
+    post:
+      summary: 冷启动时登记当前MiPush RegID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reg_id]
+              properties:
+                reg_id: {type: string, maxLength: 512}
+                app_version: {type: string, maxLength: 40}
+                push_provider: {type: string, const: mipush}
+      responses:
+        '200':
+          description: 已登记
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [api_version, device_id, registered]
+                properties:
+                  api_version: {type: string, const: mobile-api-v1}
+                  device_id: {type: string, format: uuid}
+                  registered: {type: boolean, const: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/briefs:
+    get:
+      summary: 游标增量同步简报
+      parameters:
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: screening_layer, in: query, schema: {$ref: '#/components/schemas/ScreeningLayer'}}
+        - {name: dimension, in: query, schema: {type: string, enum: [德, 智, 体, 美, 劳]}}
+        - {name: within_24h, in: query, schema: {type: boolean}}
+        - {name: updated_since, in: query, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: 按updated_at、id稳定升序返回
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [api_version, briefs, next_cursor, has_more]
+                properties:
+                  api_version: {type: string, const: mobile-api-v1}
+                  briefs:
+                    type: array
+                    items: {$ref: '#/components/schemas/Brief'}
+                  next_cursor: {type: string, minLength: 1}
+                  has_more: {type: boolean}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/CursorInvalid'}
+  /api/v1/briefs/{id}:
+    get:
+      summary: 获取当前revision的简报详情
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: 简报详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Brief'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/media/{id}:
+    get:
+      summary: 读取已缓存且归档的二维码或海报
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: 图片二进制
+          content:
+            image/png: {schema: {type: string, contentEncoding: binary}}
+            image/jpeg: {schema: {type: string, contentEncoding: binary}}
+            image/webp: {schema: {type: string, contentEncoding: binary}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/deliveries/{alert_id}/received:
+    post:
+      summary: 幂等记录设备收到
+      parameters:
+        - {$ref: '#/components/parameters/AlertId'}
+      responses:
+        '200': {$ref: '#/components/responses/Acknowledged'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/deliveries/{alert_id}/opened:
+    post:
+      summary: 幂等记录用户打开
+      parameters:
+        - {$ref: '#/components/parameters/AlertId'}
+      responses:
+        '200': {$ref: '#/components/responses/Acknowledged'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  securitySchemes:
+    deviceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-device-token
+    apiVersionHeader:
+      type: apiKey
+      in: header
+      name: X-Radar-API-Version
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    AlertId:
+      name: alert_id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+  responses:
+    Unauthorized:
+      description: 令牌无效、已撤销，或配对码无效/过期
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    BadRequest:
+      description: 参数或游标错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: 记录不存在或不属于当前设备
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    CursorInvalid:
+      description: 游标无法解析、签名无效或不再受支持
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Acknowledged:
+      description: 已幂等记录
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [api_version, ok]
+            properties:
+              api_version: {type: string, const: mobile-api-v1}
+              ok: {type: boolean, const: true}
+  schemas:
+    PairResponse:
+      type: object
+      required: [api_version, device_id, device_token]
+      properties:
+        api_version: {type: string, const: mobile-api-v1}
+        device_id: {type: string, format: uuid}
+        device_token: {type: string, minLength: 32}
+    ScreeningLayer:
+      type: string
+      enum: [A, B, C, D]
+    TimeField:
+      type: object
+      required: [raw, normalized, resolution]
+      properties:
+        raw: {type: string, description: 原文值；客户端优先展示}
+        normalized:
+          type: [string, 'null']
+          description: 可靠解析后才填写
+        resolution: {type: string, enum: [explicit, partial, inferred, unknown]}
+    SignupMedia:
+      type: object
+      required: [media_id, role, display_order, decoded_url]
+      properties:
+        media_id: {type: integer, minimum: 1}
+        role: {type: string, enum: [qr, poster]}
+        display_order: {type: integer, minimum: 0}
+        decoded_url: {type: string, description: 仅HTTP/HTTPS；其他内容为空}
+    Source:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, minimum: 1}
+        name: {type: string}
+    Brief:
+      type: object
+      required:
+        - api_version
+        - id
+        - revision
+        - source
+        - title
+        - original_url
+        - discovered_at
+        - updated_at
+        - classification_origin
+        - ai_review_state
+        - ai_confidence
+        - review_required
+        - review_reason
+        - article_kind
+        - screening_layer
+        - dimensions
+        - activity_time
+        - registration_start
+        - deadline
+        - signup_media
+        - qr_status
+        - processing_state
+        - source_verification
+        - disclaimer
+      properties:
+        api_version: {type: string, const: mobile-api-v1}
+        id: {type: integer}
+        revision: {type: integer, minimum: 1}
+        source: {$ref: '#/components/schemas/Source'}
+        title: {type: string}
+        original_url: {type: string}
+        published_at: {type: string}
+        discovered_at: {type: string}
+        updated_at: {type: string}
+        brief_summary: {type: string}
+        content_excerpt: {type: string}
+        summary_origin: {type: string, enum: [rule, ai]}
+        classification_origin: {type: string, enum: [rule, ai, pending]}
+        ai_review_state: {type: string, enum: [disabled, pending, running, retry_wait, succeeded, failed]}
+        ai_confidence: {type: string, enum: ['', high, medium, low]}
+        review_required: {type: boolean}
+        review_reason: {type: string, enum: ['', rule_ai_conflict, ai_uncertain, ai_failed]}
+        article_kind: {type: string, enum: [活动候选, 新闻/结果, 普通文章, 待复核]}
+        screening_layer: {$ref: '#/components/schemas/ScreeningLayer'}
+        second_class_relevance: {type: string}
+        urgency: {type: string}
+        dimensions:
+          type: array
+          items: {type: string, enum: [德, 智, 体, 美, 劳]}
+        classification_reason: {type: string}
+        matched_rules: {type: array, items: {type: string}}
+        activity_time: {$ref: '#/components/schemas/TimeField'}
+        registration_start: {$ref: '#/components/schemas/TimeField'}
+        deadline: {$ref: '#/components/schemas/TimeField'}
+        location: {type: string}
+        signup_url: {type: string}
+        signup_media: {type: array, items: {$ref: '#/components/schemas/SignupMedia'}}
+        qr_status: {type: string, enum: [decoded, poster_fallback, missing]}
+        processing_state: {type: string, enum: [DISCOVERED, FETCHING, CLASSIFIED, RETRY_WAIT, PARSE_FAILED]}
+        source_verification: {type: string, enum: [verified, unverified, conflict]}
+        parse_error_category: {type: string}
+        disclaimer: {type: string}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            request_id: {type: string}

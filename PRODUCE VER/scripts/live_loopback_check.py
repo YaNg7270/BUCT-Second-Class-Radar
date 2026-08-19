@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Authenticated loopback smoke check; never prints credentials or pairing codes."""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+import requests
+
+
+BASE_URL = "http://127.0.0.1:8765"
+
+
+def require(response: requests.Response, expected: int) -> dict:
+    if response.status_code != expected:
+        raise RuntimeError(f"{response.request.method} {response.url}: HTTP {response.status_code}")
+    return response.json()
+
+
+def main() -> int:
+    admin_token = os.environ.get("RADAR_ADMIN_TOKEN", "").strip()
+    if not admin_token:
+        raise RuntimeError("RADAR_ADMIN_TOKEN is not configured")
+    admin_headers = {
+        "Authorization": f"Bearer {admin_token}",
+        "X-CSRF-Token": admin_token,
+    }
+
+    health = require(requests.get(f"{BASE_URL}/healthz", timeout=5), 200)
+    if not health.get("database_writable") or health.get("schema_version") != 7:
+        raise RuntimeError("database health check failed")
+
+    refresh = requests.post(f"{BASE_URL}/api/refresh", headers=admin_headers, timeout=5)
+    if refresh.status_code == 429:
+        raise RuntimeError("refresh rate limit prevented smoke check")
+    request_id = require(refresh, 202)["request_id"]
+    refresh_state = "PENDING"
+    for _ in range(20):
+        time.sleep(1)
+        status = require(
+            requests.get(
+                f"{BASE_URL}/api/refresh/{request_id}",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                timeout=5,
+            ),
+            200,
+        )
+        refresh_state = status["status"]
+        if refresh_state in {"COMPLETED", "FAILED"}:
+            break
+    if refresh_state != "COMPLETED":
+        raise RuntimeError(f"cross-process refresh ended as {refresh_state}")
+
+    pairing = require(
+        requests.post(
+            f"{BASE_URL}/api/admin/pairing-codes",
+            headers=admin_headers,
+            timeout=5,
+        ),
+        201,
+    )
+    paired = require(
+        requests.post(
+            f"{BASE_URL}/api/v1/pair",
+            headers={"X-Radar-API-Version": "mobile-api-v1"},
+            json={
+                "pairing_code": pairing["pairing_code"],
+                "device_id": "deployment-smoke",
+            },
+            timeout=5,
+        ),
+        200,
+    )
+    device_headers = {
+        "Authorization": f"Bearer {paired['device_token']}",
+        "X-Radar-API-Version": "mobile-api-v1",
+    }
+    require(
+        requests.post(
+            f"{BASE_URL}/api/v1/devices/register",
+            headers=device_headers,
+            json={"reg_id": "deployment-smoke-reg-id", "app_version": "smoke"},
+            timeout=5,
+        ),
+        200,
+    )
+    briefs = require(
+        requests.get(f"{BASE_URL}/api/v1/briefs", headers=device_headers, timeout=5),
+        200,
+    )
+    if briefs.get("api_version") != "mobile-api-v1":
+        raise RuntimeError("mobile API version mismatch")
+    for brief in briefs.get("briefs", []):
+        if not isinstance(brief.get("review_required"), bool):
+            raise RuntimeError("review_required contract mismatch")
+        if brief.get("review_reason", "") not in {
+            "",
+            "rule_ai_conflict",
+            "ai_uncertain",
+            "ai_failed",
+        }:
+            raise RuntimeError("review_reason contract mismatch")
+    if not briefs.get("next_cursor") or briefs.get("has_more") is not False:
+        raise RuntimeError("Android cursor contract mismatch")
+    caught_up = require(
+        requests.get(
+            f"{BASE_URL}/api/v1/briefs",
+            headers=device_headers,
+            params={"cursor": briefs["next_cursor"], "limit": 50},
+            timeout=5,
+        ),
+        200,
+    )
+    if caught_up.get("next_cursor") != briefs["next_cursor"] or caught_up.get("briefs"):
+        raise RuntimeError("Android high-water cursor did not remain stable")
+    require(
+        requests.post(
+            f"{BASE_URL}/api/admin/devices/{paired['device_id']}/revoke",
+            headers=admin_headers,
+            timeout=5,
+        ),
+        200,
+    )
+    if requests.get(f"{BASE_URL}/api/v1/briefs", headers=device_headers, timeout=5).status_code != 401:
+        raise RuntimeError("revoked device token remained valid")
+
+    print(
+        "LOOPBACK_SMOKE_OK refresh=COMPLETED pair=OK cursor=OK "
+        "register=OK revoke=OK"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

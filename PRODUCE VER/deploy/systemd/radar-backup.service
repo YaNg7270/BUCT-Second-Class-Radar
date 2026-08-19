@@ -1,0 +1,18 @@
+[Unit]
+Description=BUCT Second Class Radar SQLite Backup
+After=radar-collector.service
+
+[Service]
+Type=oneshot
+User=radar
+Group=radar
+WorkingDirectory=/opt/buct-radar
+EnvironmentFile=/etc/buct-radar/radar.env
+Environment=PYTHONPATH=/opt/buct-radar/src
+ExecStart=/opt/buct-radar/.venv/bin/python /opt/buct-radar/scripts/backup.py --verify
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/buct-radar /var/backups/buct-radar
+

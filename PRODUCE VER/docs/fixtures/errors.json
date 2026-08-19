@@ -1,0 +1,7 @@
+{
+  "invalid_device_token": {"status": 401, "body": {"error": {"code": "DEVICE_TOKEN_INVALID", "message": "设备令牌无效或已撤销", "request_id": "req_example"}}},
+  "invalid_or_expired_pairing_code": {"status": 401, "body": {"error": {"code": "PAIR_CODE_INVALID", "message": "配对码无效、已过期或已使用", "request_id": "req_example"}}},
+  "invalid_cursor": {"status": 409, "body": {"error": {"code": "CURSOR_INVALID", "message": "续传游标无效", "request_id": "req_example"}}},
+  "api_version_required": {"status": 400, "body": {"error": {"code": "API_VERSION_REQUIRED", "message": "缺少 X-Radar-API-Version", "request_id": "req_example"}}},
+  "brief_not_found": {"status": 404, "body": {"error": {"code": "BRIEF_NOT_FOUND", "message": "简报不存在", "request_id": "req_example"}}}
+}

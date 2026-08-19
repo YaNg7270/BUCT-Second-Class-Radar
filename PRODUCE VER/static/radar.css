@@ -1,0 +1,111 @@
+/* 北化第二课堂雷达 —— 正式版页面样式（无构建工具，纯 CSS） */
+:root {
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --ink: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --bad: #dc2626;
+  --tag: #eef2ff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.topbar h1 { margin: 0; font-size: 18px; }
+.topbar .ver { font-size: 12px; color: var(--muted); font-weight: 400; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.token-label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+#admin-token { width: 160px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+#refresh-btn {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+#refresh-btn:disabled { opacity: 0.5; cursor: wait; }
+
+.disclaimer {
+  margin: 10px 20px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: #fffbeb;
+  border-radius: 4px;
+}
+
+.cards { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 20px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  min-width: 180px;
+}
+.card .name { font-weight: 600; }
+.card .state { font-size: 12px; }
+.state.ok { color: var(--ok); }
+.state.warn { color: var(--warn); }
+.state.bad { color: var(--bad); }
+
+.filters { display: flex; gap: 12px; margin: 4px 20px 10px; }
+.filters label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.filters select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+
+.articles { margin: 0 20px 40px; }
+.article {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+.article .row1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.article h3 { margin: 0; font-size: 14px; flex: 1 1 320px; }
+.article h3 a { color: var(--ink); text-decoration: none; }
+.article h3 a:hover { color: var(--accent); text-decoration: underline; }
+.article .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.article .reason { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+.tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--tag);
+  border: 1px solid var(--line);
+}
+.tag.kind-activity { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.tag.kind-news { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.tag.kind-normal { background: #f3f4f6; color: #374151; }
+.tag.kind-review { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.tag.urgency-high { background: #fee2e2; color: #991b1b; }
+.tag.urgency-mid { background: #ffedd5; color: #9a3412; }
+.tag.unverified { color: var(--warn); }
+
+.footer { margin: 20px; color: var(--muted); font-size: 12px; text-align: center; }
+.hint { color: var(--muted); }

@@ -1,0 +1,20 @@
+* text=auto whitespace=-blank-at-eof
+
+*.md text whitespace=-trailing-space,-blank-at-eof
+
+*.sh text eol=lf
+gradlew text eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
