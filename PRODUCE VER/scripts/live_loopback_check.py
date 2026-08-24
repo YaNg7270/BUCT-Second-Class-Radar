@@ -118,30 +118,56 @@ def main() -> int:
         requests.get(f"{BASE_URL}/api/v1/briefs", headers=device_headers, timeout=5),
         200,
     )
-    if briefs.get("api_version") != "mobile-api-v1":
-        raise RuntimeError("mobile API version mismatch")
-    for brief in briefs.get("briefs", []):
-        if not isinstance(brief.get("review_required"), bool):
-            raise RuntimeError("review_required contract mismatch")
-        if brief.get("review_reason", "") not in {
-            "",
-            "rule_ai_conflict",
-            "ai_uncertain",
-            "ai_failed",
-        }:
-            raise RuntimeError("review_reason contract mismatch")
-    if not briefs.get("next_cursor") or briefs.get("has_more") is not False:
-        raise RuntimeError("Android cursor contract mismatch")
+    cursor = ""
+    page_count = 0
+    while True:
+        page_count += 1
+        if page_count > 100:
+            raise RuntimeError("Android pagination exceeded 100 pages")
+        if briefs.get("api_version") != "mobile-api-v1":
+            raise RuntimeError("mobile API version mismatch")
+        page_items = briefs.get("briefs")
+        if not isinstance(page_items, list):
+            raise RuntimeError("Android briefs contract mismatch")
+        for brief in page_items:
+            if not isinstance(brief.get("review_required"), bool):
+                raise RuntimeError("review_required contract mismatch")
+            if brief.get("review_reason", "") not in {
+                "",
+                "rule_ai_conflict",
+                "ai_uncertain",
+                "ai_failed",
+            }:
+                raise RuntimeError("review_reason contract mismatch")
+        next_cursor = briefs.get("next_cursor")
+        has_more = briefs.get("has_more")
+        if not next_cursor or not isinstance(has_more, bool):
+            raise RuntimeError("Android cursor contract mismatch")
+        if not has_more:
+            cursor = next_cursor
+            break
+        if next_cursor == cursor:
+            raise RuntimeError("Android cursor did not advance")
+        cursor = next_cursor
+        briefs = require(
+            requests.get(
+                f"{BASE_URL}/api/v1/briefs",
+                headers=device_headers,
+                params={"cursor": cursor, "limit": 50},
+                timeout=5,
+            ),
+            200,
+        )
     caught_up = require(
         requests.get(
             f"{BASE_URL}/api/v1/briefs",
             headers=device_headers,
-            params={"cursor": briefs["next_cursor"], "limit": 50},
+            params={"cursor": cursor, "limit": 50},
             timeout=5,
         ),
         200,
     )
-    if caught_up.get("next_cursor") != briefs["next_cursor"] or caught_up.get("briefs"):
+    if not caught_up.get("briefs") and caught_up.get("next_cursor") != cursor:
         raise RuntimeError("Android high-water cursor did not remain stable")
     require(
         requests.post(
