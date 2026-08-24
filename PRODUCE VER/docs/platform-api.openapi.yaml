@@ -1,0 +1,240 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "北化二课雷达一站式管理平台 API",
+    "version": "platform-api-v1",
+    "description": "公开返回 APP A 立即活动候选的全量快照、增量变化和媒体。"
+  },
+  "servers": [
+    {"url": "http://120.48.185.50:9090"}
+  ],
+  "paths": {
+    "/api/v1/platform/second-class/activities": {
+      "get": {
+        "summary": "获取当前全部 A 类活动和一致性游标",
+        "responses": {
+          "200": {
+            "description": "当前 A 类全量快照",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/SnapshotResponse"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/second-class/changes": {
+      "get": {
+        "summary": "按持久化序号读取 A 类增量变化",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "按 sequence 升序排列的变化页",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/DeltaResponse"}
+              }
+            }
+          },
+          "400": {
+            "description": "查询参数无效",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/second-class/media/{media_id}": {
+      "get": {
+        "summary": "读取当前 A 类活动的缓存二维码或海报",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 1}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "图片二进制",
+            "content": {
+              "image/png": {"schema": {"type": "string", "contentEncoding": "binary"}},
+              "image/jpeg": {"schema": {"type": "string", "contentEncoding": "binary"}},
+              "image/webp": {"schema": {"type": "string", "contentEncoding": "binary"}}
+            }
+          },
+          "404": {
+            "description": "媒体不存在、缓存缺失或对应文章当前不属于 A 类"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SnapshotResponse": {
+        "type": "object",
+        "required": ["api_version", "generated_at", "cursor", "count", "activities"],
+        "properties": {
+          "api_version": {"type": "string", "const": "platform-api-v1"},
+          "generated_at": {"type": "string", "format": "date-time"},
+          "cursor": {"type": "integer", "minimum": 0},
+          "count": {"type": "integer", "minimum": 0},
+          "activities": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Activity"}
+          }
+        }
+      },
+      "DeltaResponse": {
+        "type": "object",
+        "required": ["api_version", "changes", "next_cursor", "has_more"],
+        "properties": {
+          "api_version": {"type": "string", "const": "platform-api-v1"},
+          "changes": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Change"}
+          },
+          "next_cursor": {"type": "integer", "minimum": 0},
+          "has_more": {"type": "boolean"}
+        }
+      },
+      "Change": {
+        "type": "object",
+        "required": ["sequence", "operation", "id", "revision", "changed_at"],
+        "properties": {
+          "sequence": {"type": "integer", "minimum": 1},
+          "operation": {"type": "string", "enum": ["upsert", "remove"]},
+          "id": {"type": "integer", "minimum": 1},
+          "revision": {"type": "integer", "minimum": 1},
+          "changed_at": {"type": "string", "format": "date-time"},
+          "activity": {"$ref": "#/components/schemas/Activity"}
+        }
+      },
+      "Activity": {
+        "type": "object",
+        "required": [
+          "api_version", "id", "revision", "source", "title", "original_url",
+          "published_at", "discovered_at", "updated_at", "brief_summary",
+          "content_excerpt", "summary_origin", "classification_origin",
+          "ai_review_state", "ai_confidence", "review_required", "review_reason",
+          "article_kind", "screening_layer", "second_class_relevance", "urgency",
+          "dimensions", "classification_reason", "matched_rules", "activity_time",
+          "registration_start", "deadline", "location", "signup_url", "signup_media",
+          "qr_status", "processing_state", "source_verification",
+          "parse_error_category", "disclaimer"
+        ],
+        "properties": {
+          "api_version": {"type": "string", "const": "platform-api-v1"},
+          "id": {"type": "integer", "minimum": 1},
+          "revision": {"type": "integer", "minimum": 1},
+          "source": {"$ref": "#/components/schemas/Source"},
+          "title": {"type": "string"},
+          "original_url": {"type": "string"},
+          "published_at": {"type": "string"},
+          "discovered_at": {"type": "string"},
+          "updated_at": {"type": "string"},
+          "brief_summary": {"type": "string"},
+          "content_excerpt": {"type": "string"},
+          "summary_origin": {"type": "string", "enum": ["rule", "ai"]},
+          "classification_origin": {"type": "string", "enum": ["rule", "ai", "pending"]},
+          "ai_review_state": {
+            "type": "string",
+            "enum": ["disabled", "pending", "running", "retry_wait", "succeeded", "failed"]
+          },
+          "ai_confidence": {"type": "string", "enum": ["", "high", "medium", "low"]},
+          "review_required": {"type": "boolean"},
+          "review_reason": {"type": "string"},
+          "article_kind": {"type": "string"},
+          "screening_layer": {"type": "string", "const": "A"},
+          "second_class_relevance": {"type": "string"},
+          "urgency": {"type": "string"},
+          "dimensions": {
+            "type": "array",
+            "items": {"type": "string", "enum": ["德", "智", "体", "美", "劳"]}
+          },
+          "classification_reason": {"type": "string"},
+          "matched_rules": {"type": "array", "items": {"type": "string"}},
+          "activity_time": {"$ref": "#/components/schemas/TimeField"},
+          "registration_start": {"$ref": "#/components/schemas/TimeField"},
+          "deadline": {"$ref": "#/components/schemas/TimeField"},
+          "location": {"type": "string"},
+          "signup_url": {"type": "string"},
+          "signup_media": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/SignupMedia"}
+          },
+          "qr_status": {"type": "string", "enum": ["decoded", "poster_fallback", "missing"]},
+          "processing_state": {
+            "type": "string",
+            "enum": ["DISCOVERED", "FETCHING", "CLASSIFIED", "RETRY_WAIT", "PARSE_FAILED"]
+          },
+          "source_verification": {"type": "string", "enum": ["verified", "unverified", "conflict"]},
+          "parse_error_category": {"type": "string"},
+          "disclaimer": {"type": "string"}
+        }
+      },
+      "Source": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "name": {"type": "string"}
+        }
+      },
+      "TimeField": {
+        "type": "object",
+        "required": ["raw", "normalized", "resolution"],
+        "properties": {
+          "raw": {"type": "string"},
+          "normalized": {"type": ["string", "null"]},
+          "resolution": {
+            "type": "string",
+            "enum": ["explicit", "partial", "inferred", "unknown"]
+          }
+        }
+      },
+      "SignupMedia": {
+        "type": "object",
+        "required": ["media_id", "role", "display_order", "decoded_url"],
+        "properties": {
+          "media_id": {"type": "integer", "minimum": 1},
+          "role": {"type": "string", "enum": ["qr", "poster"]},
+          "display_order": {"type": "integer", "minimum": 0},
+          "decoded_url": {"type": "string"}
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "request_id"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "request_id": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

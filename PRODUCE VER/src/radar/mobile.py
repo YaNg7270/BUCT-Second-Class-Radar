@@ -14,6 +14,7 @@ from typing import Any
 from .config import DISCLAIMER
 
 API_VERSION = "mobile-api-v1"
+PLATFORM_API_VERSION = "platform-api-v1"
 SCREENING_LAYERS = {"A", "B", "C", "D"}
 DIMENSIONS = {"德", "智", "体", "美", "劳"}
 
@@ -83,7 +84,12 @@ def time_dto(raw: str, normalized: str, resolution: str) -> dict[str, Any]:
     }
 
 
-def brief_dto(article: dict[str, Any], media: list[dict[str, Any]]) -> dict[str, Any]:
+def brief_dto(
+    article: dict[str, Any],
+    media: list[dict[str, Any]],
+    *,
+    api_version: str = API_VERSION,
+) -> dict[str, Any]:
     signup_media = []
     for display_order, item in enumerate(media):
         signup_media.append(
@@ -96,7 +102,7 @@ def brief_dto(article: dict[str, Any], media: list[dict[str, Any]]) -> dict[str,
         )
     summary_origin = article.get("summary_origin", "deterministic")
     return {
-        "api_version": API_VERSION,
+        "api_version": api_version,
         "id": article["id"],
         "revision": article.get("revision", 1),
         "source": {

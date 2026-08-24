@@ -29,8 +29,36 @@ def main() -> int:
     }
 
     health = require(requests.get(f"{BASE_URL}/healthz", timeout=5), 200)
-    if not health.get("database_writable") or health.get("schema_version") != 7:
+    if not health.get("database_writable") or health.get("schema_version") != 8:
         raise RuntimeError("database health check failed")
+
+    snapshot = require(
+        requests.get(
+            f"{BASE_URL}/api/v1/platform/second-class/activities", timeout=5
+        ),
+        200,
+    )
+    if snapshot.get("api_version") != "platform-api-v1":
+        raise RuntimeError("platform snapshot API version mismatch")
+    activities = snapshot.get("activities")
+    if not isinstance(activities, list) or snapshot.get("count") != len(activities):
+        raise RuntimeError("platform snapshot count mismatch")
+    if any(item.get("screening_layer") != "A" for item in activities):
+        raise RuntimeError("platform snapshot returned a non-A activity")
+    changes = require(
+        requests.get(
+            f"{BASE_URL}/api/v1/platform/second-class/changes",
+            params={"cursor": 0, "limit": 1},
+            timeout=5,
+        ),
+        200,
+    )
+    if changes.get("api_version") != "platform-api-v1":
+        raise RuntimeError("platform delta API version mismatch")
+    if not isinstance(changes.get("changes"), list) or not isinstance(
+        changes.get("next_cursor"), int
+    ):
+        raise RuntimeError("platform delta contract mismatch")
 
     refresh = requests.post(f"{BASE_URL}/api/refresh", headers=admin_headers, timeout=5)
     if refresh.status_code == 429:
@@ -127,8 +155,8 @@ def main() -> int:
         raise RuntimeError("revoked device token remained valid")
 
     print(
-        "LOOPBACK_SMOKE_OK refresh=COMPLETED pair=OK cursor=OK "
-        "register=OK revoke=OK"
+        "LOOPBACK_SMOKE_OK platform=OK refresh=COMPLETED pair=OK "
+        "cursor=OK register=OK revoke=OK"
     )
     return 0
 
