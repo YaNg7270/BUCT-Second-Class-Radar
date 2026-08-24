@@ -1114,6 +1114,90 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def platform_media_by_id(self, media_id: int) -> dict[str, Any] | None:
+        """Return media only while its article belongs to the public A layer."""
+        with closing(self.connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT m.*
+                FROM media m JOIN articles a ON a.id = m.article_id
+                WHERE m.id = ? AND a.screening_layer = 'A'
+                """,
+                (media_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def platform_activity_snapshot(self) -> tuple[list[dict[str, Any]], int]:
+        """Read the current A-layer snapshot and its change high-water atomically."""
+        with closing(self.connect()) as connection:
+            connection.execute("BEGIN")
+            high_water_row = connection.execute(
+                "SELECT COALESCE(MAX(sequence), 0) FROM platform_activity_changes"
+            ).fetchone()
+            rows = connection.execute(
+                """
+                SELECT a.*, s.name AS source_name
+                FROM articles a JOIN sources s ON s.id = a.source_id
+                WHERE a.screening_layer = 'A'
+                ORDER BY CASE WHEN a.urgency = '高' THEN 0 ELSE 1 END,
+                         a.discovered_at DESC, a.id DESC
+                """
+            ).fetchall()
+            connection.commit()
+        return (
+            [serialize_article(dict(row)) for row in rows],
+            int(high_water_row[0]) if high_water_row else 0,
+        )
+
+    def platform_activity_changes(
+        self, after_sequence: int, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Return ordered A-layer change signals projected to current state."""
+        bounded_limit = max(1, min(limit, 101))
+        result: list[dict[str, Any]] = []
+        with closing(self.connect()) as connection:
+            events = connection.execute(
+                """
+                SELECT sequence, article_id, revision, changed_at
+                FROM platform_activity_changes
+                WHERE sequence > ?
+                ORDER BY sequence ASC
+                LIMIT ?
+                """,
+                (max(0, after_sequence), bounded_limit),
+            ).fetchall()
+            for event in events:
+                row = connection.execute(
+                    """
+                    SELECT a.*, s.name AS source_name
+                    FROM articles a JOIN sources s ON s.id = a.source_id
+                    WHERE a.id = ?
+                    """,
+                    (event["article_id"],),
+                ).fetchone()
+                current = serialize_article(dict(row)) if row else None
+                is_current_a = bool(
+                    current and current.get("screening_layer") == "A"
+                )
+                result.append(
+                    {
+                        "sequence": int(event["sequence"]),
+                        "article_id": int(event["article_id"]),
+                        "revision": int(
+                            current.get("revision", event["revision"])
+                            if current
+                            else event["revision"]
+                        ),
+                        "changed_at": str(
+                            current.get("updated_at", event["changed_at"])
+                            if current
+                            else event["changed_at"]
+                        ),
+                        "article": current if is_current_a else None,
+                    }
+                )
+        return result
+
     def mobile_article(self, article_id: int) -> dict[str, Any] | None:
         with closing(self.connect()) as connection:
             row = connection.execute(

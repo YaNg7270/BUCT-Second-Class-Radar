@@ -35,11 +35,13 @@ from .config import (
     get_cursor_secret,
     get_feedwe_api_key,
     load_config,
+    now_iso_utc,
 )
 from .db import Database, serialize_article
 from .mobile import (
     API_VERSION,
     DIMENSIONS,
+    PLATFORM_API_VERSION,
     SCREENING_LAYERS,
     CursorError,
     brief_dto,
@@ -309,6 +311,97 @@ def create_app(
             )
         return None
 
+    def _send_cached_media(item: dict[str, Any]) -> Any:
+        root = MEDIA_DIR.resolve()
+        target = (root / item["storage_path"]).resolve()
+        if root not in target.parents or not target.is_file():
+            return jsonify({"error": "media_missing"}), 404
+        response = send_file(target, mimetype=item["mime_type"], conditional=True)
+        response.headers["Cache-Control"] = "private, max-age=3600"
+        return response
+
+    # ---- platform-api-v1: public A-layer snapshot and delta feed ----
+
+    @app.get("/api/v1/platform/second-class/activities")
+    def platform_activities() -> Any:
+        rows, cursor = database.platform_activity_snapshot()
+        activities = [
+            brief_dto(
+                row,
+                database.media_for_article(int(row["id"])),
+                api_version=PLATFORM_API_VERSION,
+            )
+            for row in rows
+        ]
+        return jsonify(
+            {
+                "api_version": PLATFORM_API_VERSION,
+                "generated_at": now_iso_utc(),
+                "cursor": cursor,
+                "count": len(activities),
+                "activities": activities,
+            }
+        )
+
+    @app.get("/api/v1/platform/second-class/changes")
+    def platform_changes() -> Any:
+        unknown = set(request.args) - {"cursor", "limit"}
+        if unknown:
+            return _api_error(
+                "QUERY_PARAMETER_UNKNOWN",
+                f"不支持的查询参数：{', '.join(sorted(unknown))}",
+                400,
+            )
+        try:
+            cursor = int(request.args.get("cursor", "0"))
+        except (TypeError, ValueError):
+            return _api_error("CURSOR_INVALID", "cursor 必须是非负整数", 400)
+        if cursor < 0:
+            return _api_error("CURSOR_INVALID", "cursor 必须是非负整数", 400)
+        try:
+            limit = int(request.args.get("limit", "50"))
+        except (TypeError, ValueError):
+            return _api_error("LIMIT_INVALID", "limit 必须是整数", 400)
+        if not 1 <= limit <= 100:
+            return _api_error("LIMIT_INVALID", "limit 必须在 1 到 100 之间", 400)
+
+        rows = database.platform_activity_changes(cursor, limit + 1)
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        changes: list[dict[str, Any]] = []
+        for row in rows:
+            article = row.pop("article")
+            change = {
+                "sequence": row["sequence"],
+                "operation": "upsert" if article else "remove",
+                "id": row["article_id"],
+                "revision": row["revision"],
+                "changed_at": row["changed_at"],
+            }
+            if article:
+                change["activity"] = brief_dto(
+                    article,
+                    database.media_for_article(int(article["id"])),
+                    api_version=PLATFORM_API_VERSION,
+                )
+            changes.append(change)
+        next_cursor = int(rows[-1]["sequence"]) if rows else cursor
+        return jsonify(
+            {
+                "api_version": PLATFORM_API_VERSION,
+                "changes": changes,
+                "next_cursor": next_cursor,
+                "has_more": has_more,
+            }
+        )
+
+    @app.get("/api/v1/platform/second-class/media/<int:media_id>")
+    def platform_media(media_id: int) -> Any:
+        item = database.platform_media_by_id(media_id)
+        if item is None:
+            return jsonify({"error": "not_found"}), 404
+        return _send_cached_media(item)
+
     @app.post("/api/admin/pairing-codes")
     def create_pairing_code() -> Any:
         if not _admin_authorized(require_csrf=True):
@@ -552,13 +645,7 @@ def create_app(
         item = database.media_by_id(media_id)
         if item is None:
             return jsonify({"error": "not_found"}), 404
-        root = MEDIA_DIR.resolve()
-        target = (root / item["storage_path"]).resolve()
-        if root not in target.parents or not target.is_file():
-            return jsonify({"error": "media_missing"}), 404
-        response = send_file(target, mimetype=item["mime_type"], conditional=True)
-        response.headers["Cache-Control"] = "private, max-age=3600"
-        return response
+        return _send_cached_media(item)
 
     def _delivery(alert_id: int, event: str) -> Any:
         if error := _version_error():

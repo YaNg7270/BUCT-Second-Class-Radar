@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_migrations_applied(self):
-        self.assertEqual(self.db.schema_version(), 7)
+        self.assertEqual(self.db.schema_version(), 8)
         with closing(self.db.connect()) as connection:
             columns = {
                 row["name"]
@@ -95,7 +95,12 @@ class DatabaseTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type = 'table'"
                 ).fetchall()
             }
-        for expected in ("collector_runtime", "control_requests", "alerts"):
+        for expected in (
+            "collector_runtime",
+            "control_requests",
+            "alerts",
+            "platform_activity_changes",
+        ):
             self.assertIn(expected, tables)
 
     def test_concurrent_initialization_applies_each_migration_once(self):
@@ -113,8 +118,8 @@ class DatabaseTests(unittest.TestCase):
             results = list(executor.map(lambda _: initialize_database(), range(4)))
 
         applied_versions = [version for result in results for version in result]
-        self.assertEqual(applied_versions, [1, 2, 3, 4, 5, 6, 7])
-        self.assertEqual(Database(concurrent_path).schema_version(), 7)
+        self.assertEqual(applied_versions, [1, 2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(Database(concurrent_path).schema_version(), 8)
 
     def test_pragmas_set(self):
         with closing(self.db.connect()) as connection:
@@ -147,8 +152,8 @@ class DatabaseTests(unittest.TestCase):
             backup_dir=self.backup_dir,
         )
         applied = upgraded.initialize()
-        self.assertEqual(applied, [2, 3, 4, 5, 6, 7])
-        self.assertEqual(upgraded.schema_version(), 7)
+        self.assertEqual(applied, [2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(upgraded.schema_version(), 8)
         self.assertTrue((self.backup_dir).exists())
         self.assertTrue(any(self.backup_dir.glob("*.db")))
 

@@ -95,9 +95,10 @@ Use this when the main model is text-only (for example `combo/ds-flash-auto`) an
 - The production host uses the SSH alias `my-ubuntu`. The application lives in `/opt/buct-radar`.
 - Gunicorn listens on `127.0.0.1:8765`. Nginx exposes the personal mobile API at `http://120.48.185.50:9090`.
 - Systemd runs `radar-collector`, `radar-web`, and `radar-ai`. All three services must be active after a deployment.
-- The current database schema is version 7. The AI mode is `enforce`. The current deterministic rule version is `title-body-rules-v2.3`.
+- The current database schema is version 8. The AI mode is `enforce`. The current deterministic rule version is `title-body-rules-v2.3`.
 - FeedWe supplies three target accounts: `北化生物圈`, `北化化工`, and `学在材院`. Do not add disabled or unverified accounts to activity briefs.
 - The Android client uses `mobile-api-v1`. Preserve pairing tokens, cursor secrets, Room compatibility, and existing device state.
+- The one-stop management platform uses the public `platform-api-v1` A-layer snapshot, delta, and media routes under `/api/v1/platform/second-class/`.
 
 ## Classification Contract
 
@@ -147,7 +148,7 @@ Target Python 3.12, use four-space indentation, UTF-8, `snake_case` functions an
 
 Python uses `unittest`; name files `test_*.py` and methods `test_<behavior>`. Android uses Gradle JVM tests and Lint. Add or update a fixture before changing parsing, classification, deduplication, API contracts, or Room mappings. Default tests must not require live WeChat, FeedWe, MiPush, or an external AI API. Preserve source-conflict, restart deduplication, one-source-failure, A/B/C/D boundary, cursor, and revision coverage.
 
-The current production Python suite has 162 tests, with three external-service tests skipped by default. Run the full suite after any parser, media, rule, AI, database, or mobile-API change.
+The current production Python suite has 174 tests, with three external-service tests skipped by default. Run the full suite after any parser, media, rule, AI, database, mobile-API, or platform-API change.
 
 ## New Task Startup
 

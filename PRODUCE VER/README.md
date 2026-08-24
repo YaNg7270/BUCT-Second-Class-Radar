@@ -1,6 +1,6 @@
 # 北化第二课堂雷达（PRODUCE VER）
 
-这是可部署的 Linux 服务器版本：FeedWe 每 15 秒轮询，发现文章后先持久化并入提醒队列，再补正文、候选分类、活动字段和报名图片。`mobile-api-v1` 为安卓端提供配对、增量简报、受认证媒体和送达回执。所有分类均为非官方候选，不计算二课分数。
+这是可部署的 Linux 服务器版本：FeedWe 每 15 秒轮询，发现文章后先持久化并入提醒队列，再补正文、候选分类、活动字段和报名图片。`mobile-api-v1` 为安卓端提供配对、增量简报、受认证媒体和送达回执；`platform-api-v1` 为一站式管理平台提供 A 类活动全量快照、持久增量和媒体。所有分类均为非官方候选，不计算二课分数。
 
 ## 当前能力
 
@@ -9,6 +9,7 @@
 - 报名开始/活动/截止时间的原文值与显式年份规范化；
 - 微信图片域名白名单、标准 QR 确定性识别、最多 3 张海报降级；
 - 一次性配对码、设备令牌哈希、撤销、游标增量同步和 `revision`；
+- A 类活动公开全量快照、增量 `upsert/remove` 和持久化 sequence；
 - MiPush RegID 定向队列及 `QUEUED → PROVIDER_ACCEPTED → DEVICE_RECEIVED → OPENED` 审计；
 - 独立 `radar-ai` 进程、SQLite 持久队列、原文证据校验、有限重试和影子评估；正式提醒闸门需人工验收后才启用。
 - `ai-review-v2`使用稳定段落ID取回原文证据；三个目标公众号的所有已验证文章均进入AI，规则只决定处理优先级。
@@ -31,6 +32,8 @@ $env:PYTHONPATH="src"
 $env:RADAR_RUN_FEEDWE_SMOKE="1"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_smoke.py" -v
 ```
+
+一站式管理平台接入说明见 `docs/platform-api-v1.md`，机器可读合同见 `docs/platform-api.openapi.yaml`。
 
 ## Ubuntu 部署模型
 

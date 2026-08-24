@@ -24,9 +24,12 @@ REQUIRED = (
     "migrations/005_android_basic_contract.sql",
     "migrations/006_ai_review.sql",
     "migrations/007_ai_review_recall.sql",
+    "migrations/008_platform_activity_api.sql",
     "templates/index.html",
     "static/radar.js",
     "docs/mobile-api.openapi.yaml",
+    "docs/platform-api-v1.md",
+    "docs/platform-api.openapi.yaml",
     "deploy/systemd/radar-collector.service",
     "deploy/systemd/radar-web.service",
     "deploy/systemd/radar-ai.service",
@@ -51,11 +54,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         database = Database(Path(temporary) / "radar.db")
         applied = database.initialize()
-        if database.schema_version() != 7:
+        if database.schema_version() != 8:
             print("PREFLIGHT_FAIL schema_version")
             return 1
     print(
-        f"PREFLIGHT_OK api={API_VERSION} schema=7 migrations={','.join(map(str, applied))}"
+        f"PREFLIGHT_OK api={API_VERSION} schema=8 migrations={','.join(map(str, applied))}"
     )
     return 0
 
