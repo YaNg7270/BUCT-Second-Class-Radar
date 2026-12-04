@@ -111,7 +111,10 @@ class FakeSession:
     def route(self, url_pattern: str, payload: object, fail_first: int = 0, fail_mode: str = "429"):
         self.routes[url_pattern] = (payload, fail_first, fail_mode)
 
-    def get(self, url: str, timeout: float = 15, headers: dict | None = None):
+    def get(
+        self, url: str, timeout: float = 15, headers: dict | None = None,
+        *, allow_redirects: bool = True,
+    ):
         self.calls.append(url)
         for pattern, (payload, fail_first, fail_mode) in self.routes.items():
             if pattern in url:
@@ -125,6 +128,8 @@ class FakeSession:
                     if fail_mode == "401":
                         return FakeResponse(b'{"error":"unauthorized"}', status=401)
                     return FakeResponse(b'{"error":"rate_limited"}', status=429)
+                if isinstance(payload, str):
+                    payload = payload.encode("utf-8")
                 if isinstance(payload, bytes):
                     return FakeResponse(payload, url=url)
                 import json as _json

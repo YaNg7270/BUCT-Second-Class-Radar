@@ -92,14 +92,16 @@ def parse_feedwe_datetime(value: str) -> str:
     return parsed.astimezone(UTC_TZ).replace(microsecond=0).isoformat()
 
 
+def _feedwe_articles(payload: Any) -> list[Any]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("articles"), list):
+        raise RadarError("FeedWe 返回格式无效")
+    return payload["articles"]
+
+
 def parse_feedwe_payload(payload: Any) -> list[dict[str, str]]:
     """FeedWe JSON → 规范化文章列表（与 DEMO 基线同构）。"""
-    if not isinstance(payload, dict) or not isinstance(
-        payload.get("articles"), list
-    ):
-        raise RadarError("FeedWe 返回格式无效")
     result: list[dict[str, str]] = []
-    for item in payload["articles"]:
+    for item in _feedwe_articles(payload):
         if not isinstance(item, dict):
             continue
         from .article import normalize_url
@@ -140,6 +142,12 @@ class FeedWeClient:
         self.api_key = api_key
         self.session = session or build_http_session()
 
+    def discover_today(self) -> list[dict[str, str]]:
+        return parse_feedwe_payload(self.fetch_today())
+
+    def discover_history(self, page_size: int) -> list[dict[str, str]]:
+        return parse_feedwe_payload(self.fetch_history_paged(page_size))
+
     def fetch_today(self) -> Any:
         return self._get_json(FEEDWE_TODAY_URL)
 
@@ -165,8 +173,7 @@ class FeedWeClient:
         for page in range(max_pages):
             begin = page * size
             url = f"{FEEDWE_HISTORY_URL}?{urlencode({'begin': begin, 'size': size})}"
-            payload = self._get_json(url)
-            items = payload.get("articles", []) if isinstance(payload, dict) else []
+            items = _feedwe_articles(self._get_json(url))
             articles.extend(items)
             if len(items) < size:
                 break  # 不足一页 → 已到尾部
@@ -182,6 +189,7 @@ class FeedWeClient:
                     url,
                     timeout=REQUEST_TIMEOUT_SECONDS,
                     headers={"x-api-key": self.api_key},
+                    allow_redirects=False,
                 )
             except requests.RequestException as exc:
                 last_error = exc
@@ -213,7 +221,7 @@ class FeedWeClient:
                     backoff_seconds *= 2
                     continue
                 raise RadarError("FeedWe 429 限频：重试次数耗尽") from None
-            if response.status_code >= 400:
+            if response.status_code >= 300:
                 # 不记录响应正文（§8.2 日志红线）
                 raise RadarError(
                     f"FeedWe HTTP {response.status_code}（不记录响应正文）"

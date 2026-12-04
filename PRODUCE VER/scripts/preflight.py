@@ -16,6 +16,7 @@ REQUIRED = (
     "config.example.json",
     "requirements.txt",
     "src/radar/collector.py",
+    "src/radar/wechat.py",
     "src/radar/web.py",
     "src/radar/push.py",
     "src/radar/media.py",

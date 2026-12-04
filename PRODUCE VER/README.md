@@ -35,6 +35,25 @@ $env:RADAR_RUN_FEEDWE_SMOKE="1"
 
 一站式管理平台接入说明见 `docs/platform-api-v1.md`，机器可读合同见 `docs/platform-api.openapi.yaml`。
 
+## 采集入口与手工导入
+
+- **自动发现**使用 FeedWe 的今日和历史列表，历史补漏有分页上限。两种列表统一为文章链接、标题、公众号、发布时间和外部 ID，并按配置筛选启用来源。历史页格式异常会报错。
+- **正文采集**接收已知的公开微信文章链接。抓不到正文时保留已发现的文章，按现有策略补偿；正文来源冲突时继续保留核验结果。
+- **手工导入**使用正文里的公众号证据，只接受启用的活动来源。它可在 FeedWe 未配置、停用或 401 时运行。已存在的同一规范化链接复用原记录，未完成正文的记录可以补齐。无法获取公开正文、来源无法核验时，导入返回失败。
+
+从本目录试用，使用独立 SQLite 路径，避免与运行中的 Collector 争用单实例锁。
+
+```powershell
+$env:PYTHONPATH = 'src'
+$env:RADAR_AI_MODE = 'enforce'
+$runDir = Join-Path $env:TEMP ('radar-import-' + [guid]::NewGuid().ToString('N'))
+$env:RADAR_DATA_DIR = $runDir
+$env:RADAR_MEDIA_DIR = Join-Path $runDir 'media'
+.\.venv\Scripts\python.exe -m radar.collector --config config.example.json --db (Join-Path $runDir 'radar.db') --log (Join-Path $runDir 'collector.log') --import-url 'https://mp.weixin.qq.com/s/替换为文章ID'
+```
+
+正式运行与手工导入共用数据库目录锁。导入在 `enforce` 模式下只将验证后的文章交给 AI 队列，正式活动简报仍由现有审核流程产生。
+
 ## Ubuntu 部署模型
 
 首版采用“完整发布目录”，不依赖 editable install 或不完整 wheel：

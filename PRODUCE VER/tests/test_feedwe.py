@@ -3,8 +3,9 @@
 
 import json
 import unittest
+from unittest.mock import Mock
 
-from helpers import FIXTURES, SRC_DIR, FakeSession  # noqa: F401
+from helpers import FIXTURES, SRC_DIR, FakeResponse, FakeSession  # noqa: F401
 
 from radar import FeedWeAuthError, RadarError
 from radar.feedwe import FeedWeClient, parse_feedwe_datetime, parse_feedwe_payload
@@ -103,6 +104,31 @@ class FeedWeClientTests(unittest.TestCase):
         payload = self._client().fetch_history_paged(size=1, max_pages=4)
         self.assertEqual(len(payload["articles"]), 4)
         self.assertEqual(len(self.session.calls), 4)
+
+    def test_discovery_returns_normalized_items_at_both_entry_points(self):
+        self.session.route(TODAY, OK_PAYLOAD)
+        self.session.route("articles/history?begin=0", OK_PAYLOAD)
+        expected = parse_feedwe_payload(OK_PAYLOAD)
+        client = self._client()
+        self.assertEqual(client.discover_today(), expected)
+        self.assertEqual(client.discover_history(10), expected)
+
+    def test_malformed_history_page_is_not_an_empty_tail(self):
+        self.session.route("articles/history?begin=0", OK_PAYLOAD)
+        self.session.route("articles/history?begin=1", {"status": "unavailable"})
+        with self.assertRaisesRegex(RadarError, "格式无效"):
+            self._client().discover_history(1)
+        self.assertEqual(len(self.session.calls), 2)
+
+    def test_feedwe_credential_is_not_forwarded_on_redirect(self):
+        session = Mock()
+        response = FakeResponse(b"", status=302)
+        response.headers["Location"] = "https://example.invalid/"
+        session.get.return_value = response
+        with self.assertRaisesRegex(RadarError, "HTTP 302"):
+            FeedWeClient("test-secret-key", session=session).discover_today()
+        self.assertEqual(session.get.call_count, 1)
+        self.assertFalse(session.get.call_args.kwargs["allow_redirects"])
 
     def test_history_paged_stops_when_short_page(self):
         self.session.route(
