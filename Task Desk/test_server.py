@@ -76,6 +76,10 @@ class DeskTest(unittest.TestCase):
         with self.assertRaises(Problem):
             self.sync([snapshot(brief(7), {"id": "bad"}, cursor=20)], full=True)
         self.assertEqual(self.desk.state(), saved)
+        self.sync([snapshot(brief(5, 3, "新版本"), cursor=13)], full=True)
+        self.sync([snapshot(brief(5, 3, "同版本重放"), cursor=13)], full=True)
+        self.sync([snapshot(brief(5, 2, "旧版本"), cursor=13)], full=True)
+        self.assertEqual(self.desk.state()["activities"][0]["title"], "新版本")
         self.sync([snapshot(cursor=1)], full=True)
         repaired = self.desk.state()
         self.assertEqual(repaired["cursor"], 1)

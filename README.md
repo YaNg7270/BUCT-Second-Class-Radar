@@ -4,6 +4,7 @@
 
 ## 目录导航
 
+- [拾课个人工作台](Task%20Desk/README.md) 可在 Windows 本地管理任务、截止日期和提醒，并从二课收件箱导入活动。双击 `Task Desk/start.bat` 启动。
 - [`DEMO VER/README.md`](DEMO%20VER/README.md)：已经完成并验证的 Windows 本地 FeedWe 监测 Demo。运行入口是 `DEMO VER/start.bat`。
 - [`PRODUCE VER/正式版开发指导.md`](PRODUCE%20VER/正式版开发指导.md)：正式部署到 Linux 服务器的架构、迁移步骤、安全要求和验收清单。
 - `二课/`：第二课堂原始参考资料，保持原样。

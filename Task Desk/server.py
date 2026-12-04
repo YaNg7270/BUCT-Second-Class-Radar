@@ -69,7 +69,7 @@ def save_activity(db, item):
     db.execute("""
         INSERT INTO activities(id, revision, brief) VALUES(?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, brief=excluded.brief
-        WHERE excluded.revision >= activities.revision
+        WHERE excluded.revision > activities.revision
     """, (item["id"], item["revision"], json.dumps(item, ensure_ascii=False)))
 
 
@@ -158,14 +158,15 @@ class Desk:
                         or not integer(page.get("count"), 0) or page["count"] != len(items)):
                     raise Problem(502, "二课全量数据不完整，已保留本地活动")
                 with db:
-                    db.execute("DELETE FROM activities")
                     seen = set()
+                    previous = {row[0] for row in db.execute("SELECT id FROM activities")}
                     for item in items:
                         check_activity(item)
                         if item["id"] in seen:
                             raise Problem(502, "二课快照包含重复活动")
                         seen.add(item["id"])
                         save_activity(db, item)
+                    db.executemany("DELETE FROM activities WHERE id=?", ((i,) for i in previous - seen))
                     db.execute("UPDATE sync SET cursor=?,last_sync=?", (page["cursor"], datetime.now(timezone.utc).isoformat()))
                 return
             while True:
@@ -315,10 +316,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--db", type=Path, default=ROOT / "data" / "desk.db")
+    parser.add_argument("--open", action="store_true", help="Open the workbench in your browser")
     args = parser.parse_args()
+    address = f"http://127.0.0.1:{args.port}"
+    if args.open:
+        import webbrowser
+        try:
+            with urlopen(address + "/api/state", timeout=1) as response:
+                running = json.load(response)
+            if isinstance(running, dict) and {"tasks", "activities", "last_sync", "cursor"} <= running.keys():
+                webbrowser.open(address)
+                return
+        except (OSError, ValueError, HTTPException):
+            pass
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.desk = Desk(args.db)
         print(f"Task Desk http://127.0.0.1:{server.server_port}", flush=True)
+        if args.open:
+            webbrowser.open(f"http://127.0.0.1:{server.server_port}")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

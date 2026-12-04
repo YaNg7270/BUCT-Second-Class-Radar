@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#253f97">
+  <meta name="color-scheme" content="light">
+  <title>拾课 · 个人工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到内容</a>
+  <header class="top"><div class="top-inner">
+    <a class="brand" href="#desk"><span class="mark" aria-hidden="true"><i></i></span>拾课</a>
+    <nav aria-label="工作区"><a href="#desk">工作台</a><a href="#tasks">我的任务</a><a href="#inbox">二课收件箱</a></nav>
+    <button id="new-task" class="primary"><span aria-hidden="true">＋</span> 新建任务</button>
+  </div></header>
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy"><p id="hero-date"></p><h1 id="page-title">个人工作台</h1><p id="summary" aria-live="polite">正在读取本地任务…</p></div>
+      <div class="desk-calendar" aria-hidden="true"><div class="calendar-back"></div><div class="calendar-paper"><div class="rings"><i></i><i></i><i></i><i></i></div><div class="cal-month"></div><b class="cal-day"></b><div class="cal-week"></div></div></div>
+    </section>
+    <div id="status" role="status" hidden></div>
+    <div id="reminders" hidden></div>
+    <div id="panels" class="panels">
+      <section id="tasks-panel" aria-labelledby="tasks-title">
+        <div class="section-head"><h2 id="tasks-title">我的任务</h2><a href="#tasks" class="more" id="all-tasks">查看全部 <span aria-hidden="true">↗</span></a></div>
+        <div id="week" class="week" role="group" aria-label="按截止日筛选"></div>
+        <div class="controls"><div id="filters" class="filters" aria-label="任务状态"><button data-filter="open">待办</button><button data-filter="done">已完成</button><button data-filter="all">全部</button></div><button class="subtle" id="clear-date" hidden>清除日期</button></div>
+        <div id="task-list"></div>
+      </section>
+      <section id="inbox-panel" aria-labelledby="inbox-title">
+        <div class="section-head"><h2 id="inbox-title">二课收件箱</h2><button id="sync" class="sync">同步活动</button></div>
+        <div class="source-line"><span class="dot"></span><span id="sync-time">等待同步</span><span id="activity-count"></span></div>
+        <div id="inbox-tools" hidden><label class="search">搜索活动<input type="search" id="search" placeholder="活动标题、公众号或地点"></label><button class="subtle" id="full-sync">重新全量同步</button></div>
+        <div id="activity-list"></div><button id="next" class="load-more" hidden>显示更多活动</button>
+      </section>
+    </div>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title"><form id="task-form">
+    <div class="dialog-head"><h2 id="editor-title">新建任务</h2><button type="button" data-close aria-label="关闭">×</button></div>
+    <label>任务名称<input id="title" required maxlength="200" autocomplete="off" autofocus></label>
+    <div class="form-dates"><label>截止日期<input type="date" id="due"></label><label>提醒时间<input type="datetime-local" id="remind"></label></div>
+    <small>工作台打开时显示提醒。离开期间到期的提醒会在下次打开时出现。</small>
+    <label>备注<textarea id="notes" rows="4" maxlength="4000"></textarea></label>
+    <div id="task-source" class="meta"></div>
+    <p class="error" id="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="delete" class="danger" hidden>删除任务</button><button type="submit" class="primary">保存任务</button></div>
+  </form></dialog>
+  <dialog id="detail" aria-labelledby="detail-title"><div class="dialog-head"><span id="detail-source"></span><button data-close aria-label="关闭">×</button></div><h2 id="detail-title"></h2><div id="detail-content"></div><div class="dialog-actions"><button id="import" class="primary">加入我的任务</button></div><p class="error" id="detail-error" role="alert"></p></dialog>
+</body></html>
