@@ -8,8 +8,10 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from helpers import (
+    FIXTURES,
     SRC_DIR,  # noqa: F401
     FakeSession,
     feed_item,
@@ -18,7 +20,8 @@ from helpers import (
     wechat_html,
 )
 
-from radar.collector import Collector, InstanceLock
+from radar import RadarError
+from radar.collector import Collector, InstanceLock, main
 from radar.db import (
     PROCESSING_CLASSIFIED,
     PROCESSING_PARSE_FAILED,
@@ -102,7 +105,7 @@ class CollectorTests(unittest.TestCase):
     def _route_ok(self, session: FakeSession) -> None:
         session.route(TODAY, self._payload())
         session.route("mp.weixin.qq.com/s/target1", wechat_html("活动报名｜宿舍学长招募"))
-        session.route("mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会参赛招募"))
+        session.route("mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会参赛招募", "北化化工"))
 
     def test_poll_inserts_targets_filters_unknown(self):
         self._route_ok(self.session)
@@ -317,7 +320,7 @@ class CollectorTests(unittest.TestCase):
         self.session.route(TODAY, self._payload())
         # target1 的正文 URL 未注册 → AssertionError 被单篇隔离捕获
         self.session.route(
-            "mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会参赛招募")
+            "mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会参赛招募", "北化化工")
         )
         collector = self._collector()
         collector.poll_once()
@@ -337,7 +340,7 @@ class CollectorTests(unittest.TestCase):
             fail_mode="raise",
         )
         self.session.route(
-            "mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会")
+            "mp.weixin.qq.com/s/target2", wechat_html("志愿者招募｜田径运动会", "北化化工")
         )
         collector = self._collector()
         collector.poll_once()
@@ -367,6 +370,94 @@ class CollectorTests(unittest.TestCase):
             and alert["event_type"] == "discovery"
         ]
         self.assertEqual(len(discovery_alerts), 1)
+
+    def test_manually_imports_public_link_without_feedwe_and_deduplicates(self):
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["feedwe"]["enabled"] = False
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        url = "https://mp.weixin.qq.com/s/manual"
+        self.session.route(
+            url,
+            wechat_html("活动回顾", "北化化工").replace(
+                "<head>",
+                '<head><meta property="article:published_time" content="2026-08-04T10:00:00+08:00">',
+            ),
+        )
+        db_path = self.root / "data" / "radar.db"
+        log_path = self.root / "collector.log"
+        args = ["--config", str(self.config_path), "--db", str(db_path), "--log", str(log_path)]
+        with (
+            patch("radar.collector.build_http_session", return_value=self.session),
+            patch("radar.collector.build_logger", return_value=self.logger),
+            patch("radar.collector.logger", self.logger),
+            patch.dict("os.environ", {"FEEDWE_API_KEY": "", "RADAR_AI_MODE": "enforce"}),
+        ):
+            self.assertEqual(main([*args, "--import-url", url + "?scene=1"]), 0)
+            self.assertEqual(main([*args, "--import-url", url + "#detail"]), 0)
+        self.assertEqual(self.session.calls, [url, url])
+        with closing(self._collector().database.connect()) as connection:
+            rows = connection.execute("SELECT * FROM articles").fetchall()
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual(row["provider"], "wechat_manual")
+            self.assertEqual(row["account_name"], "北化化工")
+            self.assertEqual(row["source_verification"], "verified")
+            self.assertEqual(row["processing_state"], PROCESSING_CLASSIFIED)
+            self.assertEqual(row["published_at"], "2026-08-04T02:00:00+00:00")
+            self.assertEqual(row["parse_attempts"], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM ai_reviews").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM alerts").fetchone()[0], 0)
+
+    def test_manual_import_refuses_unconfirmed_or_disabled_accounts(self):
+        collector = self._collector()
+        url = "https://mp.weixin.qq.com/s/manual"
+        for account in ("", "央视新闻", "其他公众号"):
+            with self.subTest(account=account):
+                self.session.route(url, wechat_html("活动报名", account))
+                with self.assertRaisesRegex(RadarError, "启用的目标公众号"):
+                    collector.import_wechat_url(url)
+        self.assertEqual(collector.database.list_articles(), [])
+
+    def test_manual_import_requires_same_collector_lock(self):
+        data_dir = self.root / "data"
+        lock = InstanceLock(data_dir / "collector.lock")
+        self.assertTrue(lock.acquire())
+        try:
+            with (
+                patch("radar.collector.Collector") as factory,
+                patch("radar.collector.build_logger", return_value=self.logger),
+                patch("radar.collector.logger", self.logger),
+            ):
+                result = main([
+                    "--db", str(data_dir / "radar.db"),
+                    "--log", str(self.root / "collector.log"),
+                    "--import-url", "https://mp.weixin.qq.com/s/manual",
+                ])
+            self.assertEqual(result, 1)
+            factory.assert_not_called()
+        finally:
+            lock.release()
+
+    def test_http_success_without_body_is_retriable_and_manual_import_recovers(self):
+        url = "https://mp.weixin.qq.com/s/target1"
+        self.session.route(TODAY, today_payload([self._payload()["articles"][0]]))
+        self.session.route(url, (FIXTURES / "wechat_unavailable.html").read_bytes())
+        collector = self._collector()
+        collector.ai_settings["mode"] = "enforce"
+        collector.poll_once()
+        original = collector.database.article_by_url(url)
+        self.assertEqual(original["processing_state"], PROCESSING_RETRY_WAIT)
+        with closing(collector.database.connect()) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM ai_reviews").fetchone()[0], 0)
+        self.session.route(url, wechat_html("活动报名"))
+        self.assertEqual(collector.import_wechat_url(url), "recovered")
+        recovered = collector.database.article_by_url(url)
+        self.assertEqual(recovered["id"], original["id"])
+        self.assertEqual(recovered["provider"], "feedwe")
+        self.assertEqual(recovered["external_id"], "f1")
+        self.assertEqual(recovered["processing_state"], PROCESSING_CLASSIFIED)
+        with closing(collector.database.connect()) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM ai_reviews").fetchone()[0], 1)
 
     def test_health_fields(self):
         self._route_ok(self.session)

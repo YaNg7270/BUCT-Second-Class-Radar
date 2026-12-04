@@ -26,12 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from . import FeedWeAuthError, RADAR_VERSION, RadarError
-from .article import (
-    fallback_article,
-    normalize_account_name,
-    parse_wechat_article,
-    verify_account,
-)
+from .article import fallback_article, verify_account
 from .classify import assign_screening_layer, event_fingerprint, refine_with_body
 from .config import (
     AI_PROMPT_VERSION,
@@ -46,9 +41,10 @@ from .config import (
     load_config,
     now_iso_utc,
 )
-from .db import Database
-from .feedwe import FeedWeClient, build_http_session, parse_feedwe_payload
+from .db import PROCESSING_CLASSIFIED, Database
+from .feedwe import FeedWeClient, build_http_session
 from .media import MediaProcessor
+from .wechat import fetch_wechat_article, normalize_wechat_article_url
 
 logger = logging.getLogger("radar.collector")
 FEEDWE_AUTH_RETRY_SECONDS = 600
@@ -242,23 +238,21 @@ class Collector:
 
     # ---- 来源匹配 ----
 
-    def feedwe_sources(self) -> list[dict[str, Any]]:
-        if not self.config.get("feedwe", {}).get("enabled", False):
-            return []
+    def enabled_wechat_sources(self) -> list[dict[str, Any]]:
         return [
             source
             for source in self.config["sources"]
             if source.get("enabled", True) and source.get("provider") == "feedwe"
         ]
 
+    def feedwe_sources(self) -> list[dict[str, Any]]:
+        if not self.config.get("feedwe", {}).get("enabled", False):
+            return []
+        return self.enabled_wechat_sources()
+
     def source_for_account(self, account_name: str) -> dict[str, Any] | None:
-        normalized = normalize_account_name(account_name)
-        for source in self.feedwe_sources():
-            expected = {normalize_account_name(source["name"])}
-            expected.update(
-                normalize_account_name(alias) for alias in source.get("aliases", [])
-            )
-            if normalized in expected:
+        for source in self.enabled_wechat_sources():
+            if verify_account(account_name, source) == "verified":
                 return source
         return None
 
@@ -269,7 +263,7 @@ class Collector:
         return False
 
     def source_by_name(self, source_name: str) -> dict[str, Any] | None:
-        for source in self.feedwe_sources():
+        for source in self.enabled_wechat_sources():
             if source["name"] == source_name:
                 return source
         return None
@@ -286,15 +280,10 @@ class Collector:
             self.database.mark_source_check(source["name"])
         if history:
             size = self.config["feedwe"].get("history_backfill_size", 0)
-            # §3.4：控制账号会灌满单页，跨页抓取后由 _process_items 按允许列表过滤
-            payload = (
-                self.client.fetch_history_paged(size)
-                if size
-                else {"articles": []}
-            )
+            # 控制账号会灌满单页，跨页发现后由 _process_items 按允许列表过滤。
+            items = self.client.discover_history(size)
         else:
-            payload = self.client.fetch_today()
-        items = parse_feedwe_payload(payload)
+            items = self.client.discover_today()
         inserted = self._process_items(items)
         for source in sources:
             self.database.mark_source_success(source["name"])
@@ -308,23 +297,18 @@ class Collector:
             if not source:
                 continue  # §3.4 允许列表过滤
             try:
+                source_id = self.database.source_id(source["name"])
                 existing = self.database.article_by_url(feed_item["url"])
                 if existing:
-                    self._update_feed_metadata(existing, feed_item)
+                    if existing["source_id"] == source_id:
+                        self._update_feed_metadata(existing, feed_item)
                     continue
 
-                preliminary = fallback_article(feed_item)
-                preliminary["account_name"] = feed_item["account_name"]
-                preliminary["external_id"] = feed_item.get("external_id", "")
-                preliminary["provider"] = "feedwe"
-                preliminary["source_verification"] = "verified"  # 账号匹配允许列表
-                source_id = self.database.source_id(source["name"])
-                ok, _reason = self.database.save_article(source_id, preliminary)
-                if not ok:
+                if not self._save_discovered(source_id, feed_item, provider="feedwe"):
                     continue
                 inserted += 1
 
-                # Shadow/off 保持旧发现通知；enforce 下所有活动提醒等待AI。
+                # Shadow/off 保持旧发现通知；enforce 下所有活动提醒等待 AI。
                 if self.ai_settings["mode"] != "enforce":
                     self._maybe_alert(source, feed_item)
 
@@ -343,6 +327,51 @@ class Collector:
                 if self.stop_event.wait(self.article_delay_seconds):
                     break
         return inserted
+
+    def _save_discovered(
+        self, source_id: int, item: dict[str, str], *, provider: str
+    ) -> bool:
+        article = fallback_article(item)
+        article["account_name"] = item["account_name"]
+        article["external_id"] = item.get("external_id", "")
+        article["provider"] = provider
+        article["source_verification"] = "verified"
+        inserted, _reason = self.database.save_article(source_id, article)
+        return inserted
+
+    def import_wechat_url(self, value: str) -> str:
+        """核验公开正文及发布账号，再进入现有处理流程。"""
+        url = normalize_wechat_article_url(value)
+        article = fetch_wechat_article(self.session, {"url": url})
+        account = article["account_name"]
+        source = self.source_for_account(account)
+        if not source or not source.get("alert", True):
+            raise RadarError("正文未能确认是启用的目标公众号")
+        source_id = self.database.source_id(source["name"])
+        existing = self.database.article_by_url(url)
+        if existing:
+            if existing["source_id"] != source_id:
+                raise RadarError("链接已有记录与正文公众号冲突，需人工核对")
+            if (
+                existing["processing_state"] == PROCESSING_CLASSIFIED
+                and existing["source_verification"] == "verified"
+            ):
+                return "exists"
+
+        item = {
+            "url": url,
+            "title": article["title"],
+            "published_at": article["published_at"],
+            "summary": article["summary"],
+            "account_name": account,
+        }
+        if not existing and not self._save_discovered(
+            source_id, item, provider="wechat_manual"
+        ):
+            raise RadarError("导入链接已存在，请重试核验")
+        if not self._fetch_and_refine(source, item, article=article):
+            raise RadarError("文章已登记，正文处理待补偿")
+        return "recovered" if existing else "imported"
 
     def _update_feed_metadata(
         self, existing: Any, feed_item: dict[str, str]
@@ -399,8 +428,14 @@ class Collector:
                         feed_item["title"],
                     )
 
-    def _fetch_and_refine(self, source: dict[str, Any], feed_item: dict[str, str]) -> None:
-        """执行一次正文尝试；失败由数据库记录下轮退避时间。"""
+    def _fetch_and_refine(
+        self,
+        source: dict[str, Any],
+        feed_item: dict[str, str],
+        *,
+        article: dict[str, Any] | None = None,
+    ) -> bool:
+        """补齐正文和分类；失败由数据库记录下轮退避时间。"""
         url = feed_item["url"]
         existing = self.database.article_by_url(url)
         previous_attempts = int(existing["parse_attempts"]) if existing else 0
@@ -408,10 +443,8 @@ class Collector:
         attempt = previous_attempts + 1
         self.database.mark_fetching(url, attempt, self.body_parse_retries)
         try:
-            response = self.session.get(url, timeout=15)
-            response.raise_for_status()
-            raw_html = response.content.decode("utf-8", errors="replace")
-            article = parse_wechat_article(raw_html, feed_item)
+            if article is None:
+                article = fetch_wechat_article(self.session, feed_item)
             if not article.get("account_name"):
                 article["account_name"] = feed_item["account_name"]
             verification = verify_account(article["account_name"], source)
@@ -468,7 +501,7 @@ class Collector:
                 article.get("title", "")[:40],
                 verification,
             )
-            return
+            return True
         except Exception as exc:  # noqa: BLE001 单篇隔离
             delay_seconds = min(300, 15 * (2 ** max(0, attempt - 1)))
             next_retry_at = ""
@@ -490,6 +523,7 @@ class Collector:
                 type(exc).__name__,
                 f"下次重试 {next_retry_at}" if next_retry_at else "已达重试上限",
             )
+            return False
 
     def _retry_pending_articles(self, limit: int = 10) -> int:
         retried = 0
@@ -690,7 +724,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH))
     parser.add_argument("--log", default=str(DEFAULT_LOG_PATH))
-    parser.add_argument("--once", action="store_true", help="只执行一轮后退出")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--once", action="store_true", help="只执行一轮后退出")
+    action.add_argument("--import-url", metavar="URL", help="导入一篇已知链接的公众号文章")
     args = parser.parse_args(argv)
 
     build_logger(Path(args.log))
@@ -704,12 +740,18 @@ def main(argv: list[str] | None = None) -> int:
             db_path=Path(args.db),
             log_path=Path(args.log),
         )
-        if args.once:
+        if args.import_url is not None:
+            result = collector.import_wechat_url(args.import_url)
+            logger.info(
+                "手工导入：%s",
+                {"imported": "已入库", "recovered": "已补齐正文", "exists": "已存在"}[result],
+            )
+        elif args.once:
             collector.poll_once()
         else:
             collector.run_forever()
     except RadarError as exc:
-        logger.error("采集进程启动失败：%s", exc)
+        logger.error("采集操作失败：%s", exc)
         return 1
     finally:
         lock.release()

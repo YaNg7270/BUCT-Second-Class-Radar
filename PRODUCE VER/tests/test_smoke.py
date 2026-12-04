@@ -13,7 +13,7 @@ import unittest
 from helpers import SRC_DIR  # noqa: F401
 
 from radar.config import get_feedwe_api_key
-from radar.feedwe import FeedWeClient, parse_feedwe_payload
+from radar.feedwe import FeedWeClient
 
 RUN_SMOKE = os.environ.get("RADAR_RUN_FEEDWE_SMOKE") == "1"
 
@@ -39,8 +39,7 @@ class LiveFeedWeSmokeTest(unittest.TestCase):
                 logging.getLogger("radar").removeHandler(handler)
 
     def test_today_endpoint_structure(self):
-        payload = self.client.fetch_today()
-        items = parse_feedwe_payload(payload)
+        items = self.client.discover_today()
         self.assertIsInstance(items, list)
         for item in items[:5]:
             self.assertTrue(item["url"].startswith("http"))
@@ -49,9 +48,8 @@ class LiveFeedWeSmokeTest(unittest.TestCase):
             self.assertTrue(item["published_at"])
 
     def test_history_endpoint_read_only(self):
-        payload = self.client.fetch_history(10)
-        items = parse_feedwe_payload(payload)
-        self.assertLessEqual(len(items), 10)
+        items = self.client.discover_history(10)
+        self.assertLessEqual(len(items), 40)
         self.assertGreaterEqual(len(items), 0)
 
     def test_key_never_in_logs_or_errors(self):

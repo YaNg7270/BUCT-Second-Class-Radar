@@ -12,12 +12,13 @@ from __future__ import annotations
 import hashlib
 import html
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 
+from . import RadarError
 from .classify import (
     ClassificationResult,
     classify_title,
@@ -264,7 +265,7 @@ def extract_image_urls(soup: BeautifulSoup) -> list[str]:
 
 
 def parse_wechat_article(
-    raw_html: str, feed_item: dict[str, str]
+    raw_html: str, feed_item: dict[str, str], *, require_body: bool = False
 ) -> dict[str, Any]:
     """正文解析 + V2 分类（标题快速路径 + 正文完善）。"""
     soup = BeautifulSoup(raw_html, "html.parser")
@@ -285,9 +286,13 @@ def parse_wechat_article(
         if content_element
         else feed_item.get("feed_content", "") or clean_text(summary)
     )
+    image_urls = extract_image_urls(soup)
+    if require_body and (content_element is None or not (content_text or image_urls)):
+        raise RadarError("微信返回的页面没有可用正文")
     account_name = extract_account_name(soup, raw_html)
     canonical_url = first_meta(soup, property_name="og:url") or feed_item["url"]
     fields = extract_fields(content_text, soup)
+    published_at = feed_item.get("published_at", "") or _wechat_published_at(soup)
 
     title_result = classify_title(title or feed_item.get("title", ""))
     result = refine_with_body(
@@ -300,14 +305,34 @@ def parse_wechat_article(
     return {
         "title": title.strip() or feed_item.get("title", "无标题"),
         "url": normalize_url(canonical_url),
-        "published_at": feed_item.get("published_at", ""),
+        "published_at": published_at,
         "summary": compact_text(summary or content_text),
         "content_text": content_text,
         "account_name": account_name,
         "fields": fields,
-        "image_urls": extract_image_urls(soup),
+        "image_urls": image_urls,
         "classification": result,
     }
+
+
+def _wechat_published_at(soup: BeautifulSoup) -> str:
+    value = first_meta(soup, property_name="article:published_time")
+    if "T" in value or " " in value:
+        try:
+            published = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=BEIJING_TZ)
+            return published.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    pattern = re.compile(r"""\bvar\s+ct\s*=\s*['"](\d{10})['"]""")
+    script = soup.find("script", string=pattern)
+    if script:
+        timestamp = pattern.search(str(script.string))
+        if timestamp:
+            return datetime.fromtimestamp(int(timestamp.group(1)), timezone.utc).isoformat()
+    return ""
 
 
 def fallback_article(feed_item: dict[str, str]) -> dict[str, Any]:

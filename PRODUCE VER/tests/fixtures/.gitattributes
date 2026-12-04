@@ -1,0 +1,3 @@
+# Preserve the two dataset digests recorded in the metadata on every platform.
+title_dataset_v1_candidate.jsonl text eol=lf
+title_human_labels_v1_partial.jsonl text eol=lf
